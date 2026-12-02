@@ -19,6 +19,7 @@ class OumanComponent : public Component, public uart::UARTDevice {
     }
   }
   void set_probe_options(bool enabled, uint32_t interval_ms) { probe_.configure(enabled, interval_ms); }
+  void set_diagnostic_probe(bool enabled) { diagnostic_probe_ = enabled; }
   void setup() override;
   void loop() override;
   void dump_config() override;
@@ -34,9 +35,18 @@ class OumanComponent : public Component, public uart::UARTDevice {
   bool identity_ok_{false};
   bool refresh_after_probe_{false};
   uint8_t firmware_{0};
+  bool diagnostic_probe_{false};
+  bool probe_success_{false};
+  size_t diagnostic_index_{0};
+  enum class T6Phase : uint8_t { PRE, VALUE, POST };
+  T6Phase t6_phase_{T6Phase::PRE};
+  T6Route t6_before_{T6Route::UNKNOWN};
+  Result t6_result_{Result::NONE};
+  float t6_value_{0};
   static constexpr size_t IDLE = SENSOR_COUNT;
   static constexpr size_t IDENTITY = SENSOR_COUNT + 1;
   static constexpr size_t ROUTING = SENSOR_COUNT + 2;
+  static constexpr size_t DIAGNOSTIC = SENSOR_COUNT + 3;
   size_t slot_{IDLE};
   uint32_t started_ms_{0};
   uint32_t waiting_since_{0};
@@ -49,6 +59,10 @@ class OumanComponent : public Component, public uart::UARTDevice {
   void finish_(Result result, float value, const char *reason);
   void finish_probe_(Result result, uint32_t now);
   void refresh_channels_();
+  void complete_probe_(uint32_t now);
+  void apply_t6_route_(T6Route route);
+  bool advance_t6_(Result &result, float &value, uint32_t now);
+  void observe_reply_();
 };
 
 }  // namespace ouman_eh203

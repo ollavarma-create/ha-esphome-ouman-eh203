@@ -31,6 +31,8 @@ void OumanComponent::setup() {
 uint8_t OumanComponent::current_id_() const {
   if (slot_ == IDENTITY) return 1;
   if (slot_ == ROUTING) return 17;
+  if (slot_ == DIAGNOSTIC) return DIAGNOSTIC_IDS[diagnostic_index_];
+  if (slot_ == T6_SLOT && t6_phase_ != T6Phase::VALUE) return 17;
   return TEMPERATURE_IDS[slot_];
 }
 
@@ -47,17 +49,23 @@ void OumanComponent::set_state_(size_t slot, ChannelState state) {
   states_[slot] = state;
   const uint32_t after = effective_interval(normal_intervals_[slot], state, probe_.enabled());
   scheduler_.set_interval(slot, after);
-  ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[slot]),
-           static_cast<unsigned>(state), static_cast<unsigned long>(after));
+  // Recovery resets all channels in one loop iteration; log the batch once
+  // instead of producing a burst of per-channel UNKNOWN messages.
+  if (state != ChannelState::UNKNOWN)
+    ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[slot]),
+             static_cast<unsigned>(state), static_cast<unsigned long>(after));
   if (before == 0 && after != 0) scheduler_.force_due(slot);
 }
 
 void OumanComponent::refresh_channels_() {
+  unsigned count = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i) {
     if (sensors_[i] == nullptr || states_[i] == ChannelState::DISABLED) continue;
     set_state_(i, ChannelState::UNKNOWN);
     scheduler_.force_due(i);
+    ++count;
   }
+  ESP_LOGD(TAG, "Recovery refresh: %u channels due", count);
 }
 
 void OumanComponent::finish_probe_(Result result, uint32_t now) {
@@ -67,12 +75,21 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
     if (identity_ok_) {
       ESP_LOGI(TAG, "Probe: EH-203 firmware %u.%02u", unsigned(firmware_ / 100), unsigned(firmware_ % 100));
       if (firmware_ != 215)
-        ESP_LOGI(TAG, "Probe: routing suppression not verified for this firmware");
+        ESP_LOGW(TAG, "Probe: routing interpretation provisional for this firmware; using validated layout");
     } else {
       ESP_LOGW(TAG, "Probe: identity unavailable or unknown");
     }
     slot_ = ROUTING;
     waiting_since_ = now;
+    return;
+  }
+  if (slot_ == DIAGNOSTIC) {
+    if (result == Result::VALID) {
+      const auto *d = parser_.data();
+      ESP_LOGI(TAG, "Diagnostic ID %u raw %02X %02X", unsigned(current_id_()), unsigned(d[0]), unsigned(d[1]));
+    }
+    if (++diagnostic_index_ == DIAGNOSTIC_COUNT) complete_probe_(now);
+    else waiting_since_ = now;
     return;
   }
   const bool routing_ok = result == Result::VALID;
@@ -96,28 +113,106 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
                routing == RoomRouting::ENABLED ? "enabled" : "unknown");
     }
   }
-  probe_.complete(now, identity_ok_ && routing_ok);
+  if (sensors_[T6_SLOT] != nullptr)
+    apply_t6_route_(routing_ok && identity_ok_ ? t6_route(firmware_, parser_.data()) : T6Route::UNKNOWN);
+  probe_success_ = identity_ok_ && routing_ok;
+  if (diagnostic_probe_ && probe_success_) {
+    diagnostic_index_ = 0;
+    slot_ = DIAGNOSTIC;
+    waiting_since_ = now;
+    return;
+  }
+  complete_probe_(now);
+}
+
+void OumanComponent::complete_probe_(uint32_t now) {
+  probe_.complete(now, probe_success_);
   slot_ = IDLE;
   if (refresh_after_probe_) {
     refresh_channels_();
     refresh_after_probe_ = false;
   }
-  ESP_LOGI(TAG, "Probe complete (%s)", identity_ok_ && routing_ok ? "read OK" : "partial; fallback polling");
+  ESP_LOGI(TAG, "Probe complete (%s)", probe_success_ ? "read OK" : "partial; fallback polling");
+}
+
+void OumanComponent::apply_t6_route_(T6Route route) {
+  if (!t6_is_temperature(route)) {
+    set_state_(T6_SLOT, ChannelState::DISABLED);
+    sensors_[T6_SLOT]->publish_state(NAN);
+    ESP_LOGI(TAG, "T6: temperature route unavailable; polling suspended until next probe");
+  } else {
+    if (states_[T6_SLOT] == ChannelState::DISABLED) set_state_(T6_SLOT, ChannelState::UNKNOWN);
+    ESP_LOGI(TAG, "T6: physical input 6 configured as %s", route == T6Route::L2_ROOM ? "L2 room" : "free temperature");
+  }
+}
+
+void OumanComponent::observe_reply_() {
+  if (link_.reply() && probe_.enabled()) {
+    ESP_LOGI(TAG, "Controller communication recovered; scheduling probe and refresh");
+    probe_.force();
+    refresh_after_probe_ = true;
+  }
+}
+
+// A T6 value is published only after two matching, validated routing reads.
+// The protocol offers no atomic configuration/value snapshot.
+bool OumanComponent::advance_t6_(Result &result, float &value, uint32_t now) {
+  const bool reply = result == Result::VALID || result == Result::SENSOR_ERROR || result == Result::REJECTED;
+  if (reply) observe_reply_();
+  if (t6_phase_ == T6Phase::PRE) {
+    if (result == Result::VALID) {
+      t6_before_ = t6_route(firmware_, parser_.data());
+      if (!t6_is_temperature(t6_before_)) {
+        apply_t6_route_(t6_before_);
+        slot_ = IDLE;
+        return false;
+      }
+      t6_phase_ = T6Phase::VALUE;
+      waiting_since_ = now;
+      return false;
+    }
+  } else if (t6_phase_ == T6Phase::VALUE) {
+    if (result == Result::VALID || result == Result::SENSOR_ERROR) {
+      t6_result_ = result;
+      t6_value_ = value;
+      t6_phase_ = T6Phase::POST;
+      waiting_since_ = now;
+      return false;
+    }
+  } else {
+    if (result == Result::VALID) {
+      const T6Route after = t6_route(firmware_, parser_.data());
+      if (after != t6_before_) {
+        apply_t6_route_(after);
+        sensors_[T6_SLOT]->publish_state(NAN);
+        slot_ = IDLE;
+        t6_phase_ = T6Phase::PRE;
+        return false;
+      }
+      result = t6_result_;
+      value = t6_value_;
+    }
+  }
+  t6_phase_ = T6Phase::PRE;
+  return true;
 }
 
 void OumanComponent::finish_(Result result, float value, const char *reason) {
   const uint32_t now = millis();
   if (reason != nullptr) ESP_LOGW(TAG, "ID %u: %s", unsigned(current_id_()), reason);
-  if (slot_ == IDENTITY || slot_ == ROUTING) {
+  if (slot_ == IDENTITY || slot_ == ROUTING || slot_ == DIAGNOSTIC) {
     finish_probe_(result, now);
   } else {
     if (!pending_) scheduler_.mark_attempt(slot_, now);
+    if (slot_ == T6_SLOT && !advance_t6_(result, value, now)) {
+      pending_ = false;
+      parser_.reset();
+      last_finished_ms_ = millis();
+      return;
+    }
     const bool reply = result == Result::VALID || result == Result::SENSOR_ERROR || result == Result::REJECTED;
-    if (reply && link_.reply() && probe_.enabled()) {
-      ESP_LOGI(TAG, "Controller communication recovered; scheduling probe and refresh");
-      probe_.force();
-      refresh_after_probe_ = true;
-    } else if (result == Result::NONE && pending_) {
+    if (reply) observe_reply_();
+    else if (result == Result::NONE && pending_) {
       link_.timeout(slot_, active_mask_());
     }
     ChannelState state = ChannelState::COMM_ERROR;
@@ -173,6 +268,7 @@ void OumanComponent::loop() {
     } else {
       slot_ = scheduler_.next_due(now);
       if (slot_ == IDLE) return;
+      if (slot_ == T6_SLOT) t6_phase_ = T6Phase::PRE;
     }
     waiting_since_ = now;
   }
@@ -189,7 +285,8 @@ void OumanComponent::loop() {
   }
   parser_.begin(current_id_());
   started_ms_ = now;
-  if (slot_ < SENSOR_COUNT) scheduler_.mark_attempt(slot_, now);
+  if (slot_ < SENSOR_COUNT && (slot_ != T6_SLOT || t6_phase_ == T6Phase::PRE))
+    scheduler_.mark_attempt(slot_, now);
   pending_ = true;
   write_array(request, sizeof(request));
 }

@@ -18,6 +18,9 @@ SENSORS = (
     "dhw_circulation_temperature",
     "l2_supply_temperature",
     "l2_return_temperature",
+    "t6_temperature",
+    "t10_temperature",
+    "t11_temperature",
 )
 
 # Bound intervals for predictable traffic and rollover-safe scheduling.
@@ -34,11 +37,17 @@ def temperature_schema():
         state_class=STATE_CLASS_MEASUREMENT,
     ).extend({cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
 
+def validate_probe_options(config):
+    if not config["auto_probe"] and ("t6_temperature" in config or config["diagnostic_probe"]):
+        raise cv.Invalid("t6_temperature and diagnostic_probe require auto_probe")
+    return config
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema({
         cv.GenerateID(): cv.declare_id(OumanComponent),
         cv.Optional(CONF_UPDATE_INTERVAL, default="15s"): POLL_INTERVAL,
         cv.Optional("auto_probe", default=True): cv.boolean,
+        cv.Optional("diagnostic_probe", default=False): cv.boolean,
         cv.Optional("probe_interval", default="24h"): cv.All(
             POLL_INTERVAL, cv.Range(min=cv.TimePeriod(seconds=30))),
         **{cv.Optional(key): temperature_schema() for key in SENSORS},
@@ -46,6 +55,7 @@ CONFIG_SCHEMA = cv.All(
     .extend(cv.COMPONENT_SCHEMA)
     .extend(uart.UART_DEVICE_SCHEMA),
     cv.has_at_least_one_key(*SENSORS),
+    validate_probe_options,
 )
 
 FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
@@ -63,6 +73,7 @@ async def to_code(config):
     await cg.register_component(var, component_config)
     await uart.register_uart_device(var, config)
     cg.add(var.set_probe_options(config["auto_probe"], config["probe_interval"].total_milliseconds))
+    cg.add(var.set_diagnostic_probe(config["diagnostic_probe"]))
     for index, key in enumerate(SENSORS):
         if key in config:
             sens = await sensor.new_sensor(config[key])
