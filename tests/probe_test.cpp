@@ -2,6 +2,7 @@
 #include "../components/ouman_eh203/poll_scheduler.h"
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 using namespace esphome::ouman_eh203;
 
 static Result block(TemperatureParser &p, uint8_t id, const uint8_t (&data)[31], bool corrupt = false) {
@@ -69,6 +70,21 @@ int main() {
     assert(make_read_request(id,request) && request[1] == 0x81);
     p.begin(id);
     float v = 999;
+    if (single_byte_payload(id)) {
+      // Raw command candidates: do not assume percentage or temperature.
+      for (uint8_t raw : {uint8_t(0), uint8_t(50), uint8_t(100), uint8_t(255)}) {
+        uint8_t frame[]{2,6,3,0,id,raw,uint8_t(6+3+id+raw)};
+        Result res = Result::NONE;
+        for (auto b : frame) res = p.feed(b,v);
+        assert(res == Result::VALID && v == 999 && p.data()[0] == raw);
+      }
+      uint8_t wrong_length[]{2,6,4,0,id,0,50,uint8_t(6+4+id+50)};
+      assert(p.feed(wrong_length[0],v) == Result::NONE);
+      assert(p.feed(wrong_length[1],v) == Result::NONE);
+      assert(p.feed(wrong_length[2],v) == Result::INVALID);
+      p.reset();
+      continue;
+    }
     uint8_t raw[]{2,6,4,0,id,0x86,0x5a,uint8_t(6+4+id+0x86+0x5a)};
     Result res = Result::NONE;
     for (auto b : raw) res = p.feed(b,v);
@@ -133,6 +149,12 @@ int main() {
   assert(!link.reply());
   for (size_t i = 0; i < 11; ++i) link.timeout(i, 0x7ff);
   assert(link.reply());
+  // The new upper slot crosses the previous 16-bit mask boundary.
+  for (size_t i = 0; i < 16; ++i) link.timeout(i, 0x1ffffu);
+  assert(!link.reply());
+  for (size_t i = 0; i < 17; ++i) link.timeout(i, 0x1ffffu);
+  assert(link.reply());
+  link.timeout(16, 0x10000u); assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);
   scheduler.set_interval(2,120000);

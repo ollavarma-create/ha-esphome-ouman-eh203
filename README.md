@@ -63,7 +63,7 @@ sensor:
       update_interval: 30s
 ```
 
-Use the PR #6 branch for conditional T6 and diagnostic testing; main supports these additions after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Use the PR #7 branch for control-process monitoring before merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
@@ -101,11 +101,47 @@ Add the following optional entries to the existing platform YAML:
 
 T6 uses decimal ID27 after validated EH-203 identity and routing replies when physical input 6 (routing code 05) is uniquely assigned to L2 room (ID17 offset 8) or free temperature (offset 9), with no conflicting measurement route. Unrecognized identity, unavailable routing, bus, wind, pressure and ambiguous routes do not permit temperature publication. Firmware version is not a hard gate; semantics on versions other than 2.15 remain provisional. An unassigned T6 publishes NaN and remains suspended until the next successful probe. Each active T6 sample is bracketed by matching ID17 reads; this is not an atomic snapshot and cannot exclude a transient change between reads. No T6 pressure or wind decoding. The entity has a generic T6 name because the role may change. Both T6 and diagnostics require auto_probe.
 
-diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32; no HA entities or assumed physical mapping. IDs 34 and 41 were moved out of the diagnostic-only list after successive bench resistor perturbations isolated T10 and T11 (10.30 and 25.20 °C respectively). They now use the ordinary temperature decoder, including the 865A sentinel rule, with optional t10_temperature and t11_temperature entities. Both new entities published the expected 10.30 and 25.20 °C in the ESP32 bench test. All eleven configured temperature entities published finite values after enabling T6 as L2 room without restarting ESP32. Switching T6 from L2 room to wind compensation was also physically verified: ID27 polling was suspended, HA showed Unknown, and the other ten channels continued to publish valid values without reflashing. Free-temperature and pressure transitions, and legacy hardware, still require physical acceptance. The LS3/LS2 labels are the default input names, not dynamically decoded names. Disable diagnostics after experiments. No arbitrary scans or writes.
+diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32 and one-byte payloads for IDs49/50 (hex and decimal); no HA entities or assumed physical mapping. IDs 34 and 41 were moved out of the diagnostic-only list after successive bench resistor perturbations isolated T10 and T11 (10.30 and 25.20 °C respectively). They now use the ordinary temperature decoder, including the 865A sentinel rule, with optional t10_temperature and t11_temperature entities. Both new entities published the expected 10.30 and 25.20 °C in the ESP32 bench test. All eleven configured temperature entities published finite values after enabling T6 as L2 room without restarting ESP32. Switching T6 from L2 room to wind compensation was also physically verified: ID27 polling was suspended, HA showed Unknown, and the other ten channels continued to publish valid values without reflashing. Free-temperature and pressure transitions, and legacy hardware, still require physical acceptance. The LS3/LS2 labels are the default input names, not dynamically decoded names. Disable diagnostics after experiments. No arbitrary scans or writes.
 
 The Manager's observed 1.43 read profile and modern 2.15/2.16 profile agree on ID1/17 payload lengths (31 bytes) and ID18–34/41 (2 bytes). Differences elsewhere (58/59, 60–66) do not gate temperature reads. The operator reports earlier ESP8266 code works on a friend's 1.4x controller; this is not physical validation of the current component or T6 routing on legacy firmware.
 
 Recovery with ten active channels was physically tested; all refreshed within 2.808 s of recovery detection with diagnostics disabled. One 59 ms component-operation warning occurred during the batch refresh. The recovery reset log has been consolidated to one DEBUG message to reduce logging overhead; timing improvement is not yet measured.
+
+## Control-process monitoring (PR #7, physical acceptance pending)
+
+Optional YAML entries in the same platform:
+
+```yaml
+    l1_target_temperature:
+      name: L1 calculated target temperature
+      update_interval: 30s
+    l2_target_temperature:
+      name: L2 calculated target temperature
+      update_interval: 30s
+    dhw_setpoint:
+      name: DHW temperature setpoint
+      update_interval: 60s
+    dhw_valve_command:
+      name: DHW valve command
+      update_interval: 10s
+    relay1_command:
+      name: Relay 1 command
+      update_interval: 15s
+    relay2_command:
+      name: Relay 2 command
+      update_interval: 15s
+```
+
+| Option | Decimal ID / payload | Interpretation |
+|---|---|---|
+| l1_target_temperature | 15[14] | Calculated L1 final target, unsigned °C |
+| l2_target_temperature | 15[26] | L2 corrected target (LCD Yhteisvaikutus), 46 → 51 °C with +5 °C shift |
+| dhw_setpoint | 16[1:3] | Configured DHW setpoint, BE /10 °C |
+| dhw_valve_command | 51[0] | Command percent 0–100; not measured position |
+| relay1_command | 45[1] bit 3 | Command state 0/1; not physical feedback |
+| relay2_command | 45[1] bit 4 | Command state 0/1; not physical feedback |
+
+Source: Manager PARAMETER_MAP.md and monitoring.py. Relay entities are numeric (0=off, 1=on) so NaN can represent a missing response instead of false/off. All use the existing single UART owner, independent intervals and error handling; due siblings sharing ID15 or ID45 reuse one validated frame. Link mask expanded to 32 bits. ID15/16 have 31-byte data, ID51 one byte, ID45 two bytes; no larger buffer needed. ID49/50 L1/L2 valve candidates not exposed as confirmed percentages. Enable diagnostic_probe and set probe_interval: 30s for isolated bench LCD comparisons at several electrical-manual command settings. Hold each setting until the next complete probe; change one circuit at a time and restore original settings afterward. Raw command values are not physical position feedback. L2 target is opt-in. Baseline LCD curve value matched 46 °C; after +5 °C parallel shift the operator reported LCD “Yhteisvaikutus” 51 °C and ESPHome published 51 °C. Final corrected-target mapping is bench-confirmed on 2.15. Earlier test YAML key l2_target_temperature_candidate is replaced by l2_target_temperature before merge. No new firmware gates, writes or alarm interpretation.
 
 ## Hardware
 
@@ -123,3 +159,23 @@ python3 tests/test_codegen.py
 g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/probe_test.cpp -o /tmp/ouman-probe-test
 /tmp/ouman-probe-test
 ```
+
+
+### 2026-12-02 — independent L1/L2 valve command diagnostics
+
+Bench EH-203 2.15, ESPHome PR #7. ID49 (one-byte payload) changed 0 → 3 → 45 → 88 → 100 at 14:50:03.134, 14:50:35.345, 14:51:07.566, 14:51:39.778 and 14:52:12.040, while ID50 remained 0. Operator confirmed final L1 LCD 100%. Subsequently L2 was tested with 0–10 V actuator configuration: ID50 rose 29 → 72 → 100 at 14:54:21.209, 14:54:53.423 and 14:55:25.657, while ID49 remained 100. Operator confirmed L2 LCD left at 100%; both raw values remained 0x64 at 14:55:57.703/909. Independent circuit association and upper endpoint agreement established. Intermediate samples are not paired with simultaneous LCD readings; exact 1:1 intermediate scaling, L1 actuator configuration during this test and three-state behavior remain unverified. Operator noted LCD permits 74 and 76 but not 75 in L2 voltage mode; cause unknown. Rising raw values may indicate an internal ramp/estimated position, not measured physical feedback. Retain diagnostic-only handling until intermediate plateau and return to zero are verified. ID16 DHW setpoint repeatedly published 58.00 °C in same bench logs (e.g. 14:56:05.496). No writes or release changes.
+
+
+### 2026-12-02 — L2 descending command and three-state negative test
+
+With L2 configured for 0–10 V, ID50 fell 100 → 64 → 21 → 0 at 14:57:34.610, 14:58:06.888, 14:58:39.099 and 14:59:43.615; operator confirmed LCD L2 0%. ID49 stayed 100. Both endpoints and directions are established for L2 voltage mode, but simultaneous intermediate LCD/raw comparison remains pending. Operator then restored L2 three-state actuator type and exercised electrical manual control: ID50 stayed 00 at 15:00:48.040, 15:01:20.297, 15:01:52.501 and 15:02:24.793, while ID49 remained 64. No response to tested three-state manual commands; zero must not be interpreted as physical closed position. Earlier Manager captures establish actuator type at ID12 payload offset21 (L1) and ID14 offset17 (L2), codes 0 three-state, 1 0–10 V, 2 2–10 V. Proposed future monitoring: validate actuator configuration and suppress percentage entities for three-state or unknown type, never infer physical feedback. 2–10 V and L1 three-state behavior remain unverified. Keep ID49/50 diagnostic-only for now. No new code or writes. 
+
+
+### 2026-12-02 — L2 2–10 V command scaling confirmed
+
+Operator configured L2 for 2–10 V and reported that LCD percentage matched the diagnostic values, including intermediate settings. ID50 raw U8 samples: 00 (0) at 15:05:06.048, 1C (28) at 15:05:38.322, 34 (52) at 15:06:10.520, 4A (74) at 15:06:42.735, 64 (100) at 15:07:14.939. ID49 remained 100. Operator explained earlier incomplete comparisons were caused by changing settings before the next diagnostic probe. This confirms L2 2–10 V command scaling 1:1 with LCD, not actual output voltage or valve position. Together with 0–10 V endpoints and three-state negative test, supports type-conditional monitoring; codes 1 and 2 are voltage modes, code 0 must not be interpreted as percentage feedback. L1 voltage-mode intermediate comparison and explicit actuator-type confirmation remain pending. No new decoder or writes in this documentation commit.
+
+
+### 2026-12-02 — L1 2–10 V descending command scaling confirmed
+
+Bench EH-203 2.15. Following the requested L1 2–10 V manual-control test, operator reported 100 → 0 with matching LCD values. ID49 raw U8: 64 (100) at 15:10:28.199, 48 (72) at 15:11:00.409, 24 (36) at 15:11:32.614, 00 (0) at 15:12:04.889. ID50 remained 64 (100) throughout. L1 2–10 V LCD scaling and independent circuit association confirmed, including intermediate and zero values. Together with L2 tests, supports a shared U8 0–100 voltage-mode command decoder, conditional on validated actuator type (ID12 offset21 for L1, ID14 offset17 for L2). Codes 1/2 denote voltage modes; suppress percentage publication for code 0 or unknown type. L1 0–10 V explicit type confirmation and L1 three-state behavior remain pending; L2 0–10 V intermediate LCD comparison remains pending. No measured output voltage or actual valve feedback. Documentation only; no runtime behavior changed.

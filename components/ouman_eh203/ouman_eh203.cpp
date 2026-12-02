@@ -12,14 +12,14 @@ static constexpr uint32_t QUIET_MS = 150;
 static constexpr size_t ROOM_SLOT = 2;
 
 void OumanComponent::dump_config() {
-  ESP_LOGCONFIG(TAG, "Ouman EH-203 read-only temperatures");
+  ESP_LOGCONFIG(TAG, "Ouman EH-203 read-only measurements");
   ESP_LOGCONFIG(TAG, "  Auto probe: %s, interval %lu ms", probe_.enabled() ? "yes" : "no",
                 static_cast<unsigned long>(probe_.interval()));
   for (size_t i = 0; i < SENSOR_COUNT; ++i) {
     if (sensors_[i] != nullptr) {
-      ESP_LOGCONFIG(TAG, "  ID %u, normal interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[i]),
+      ESP_LOGCONFIG(TAG, "  ID %u, normal interval %lu ms", static_cast<unsigned>(poll_id(i)),
                     static_cast<unsigned long>(normal_intervals_[i]));
-      LOG_SENSOR("    ", "Temperature", sensors_[i]);
+      LOG_SENSOR("    ", "Measurement", sensors_[i]);
     }
   }
 }
@@ -33,13 +33,13 @@ uint8_t OumanComponent::current_id_() const {
   if (slot_ == ROUTING) return 17;
   if (slot_ == DIAGNOSTIC) return DIAGNOSTIC_IDS[diagnostic_index_];
   if (slot_ == T6_SLOT && t6_phase_ != T6Phase::VALUE) return 17;
-  return TEMPERATURE_IDS[slot_];
+  return poll_id(slot_);
 }
 
-uint16_t OumanComponent::active_mask_() const {
-  uint16_t mask = 0;
+uint32_t OumanComponent::active_mask_() const {
+  uint32_t mask = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i)
-    if (scheduler_.interval(i) != 0) mask |= uint16_t(1u << i);
+    if (scheduler_.interval(i) != 0) mask |= uint32_t(1u << i);
   return mask;
 }
 
@@ -52,7 +52,7 @@ void OumanComponent::set_state_(size_t slot, ChannelState state) {
   // Recovery resets all channels in one loop iteration; log the batch once
   // instead of producing a burst of per-channel UNKNOWN messages.
   if (state != ChannelState::UNKNOWN)
-    ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[slot]),
+    ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(poll_id(slot)),
              static_cast<unsigned>(state), static_cast<unsigned long>(after));
   if (before == 0 && after != 0) scheduler_.force_due(slot);
 }
@@ -86,7 +86,11 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
   if (slot_ == DIAGNOSTIC) {
     if (result == Result::VALID) {
       const auto *d = parser_.data();
-      ESP_LOGI(TAG, "Diagnostic ID %u raw %02X %02X", unsigned(current_id_()), unsigned(d[0]), unsigned(d[1]));
+      const uint8_t id = current_id_();
+      if (single_byte_payload(id))
+        ESP_LOGI(TAG, "Diagnostic ID %u raw %02X (decimal %u)", unsigned(id), unsigned(d[0]), unsigned(d[0]));
+      else
+        ESP_LOGI(TAG, "Diagnostic ID %u raw %02X %02X", unsigned(id), unsigned(d[0]), unsigned(d[1]));
     }
     if (++diagnostic_index_ == DIAGNOSTIC_COUNT) complete_probe_(now);
     else waiting_since_ = now;
@@ -215,17 +219,37 @@ void OumanComponent::finish_(Result result, float value, const char *reason) {
     else if (result == Result::NONE && pending_) {
       link_.timeout(slot_, active_mask_());
     }
-    ChannelState state = ChannelState::COMM_ERROR;
-    if (result == Result::VALID) state = ChannelState::ACTIVE;
-    else if (result == Result::SENSOR_ERROR) state = ChannelState::SENSOR_FAULT;
-    else if (result == Result::REJECTED) state = ChannelState::REJECTED;
-    set_state_(slot_, state);
-    sensors_[slot_]->publish_state(value);
+    publish_slot_(slot_, result, value);
+    // Reuse a control-block response for sibling entities already due at
+    // transaction start, without accelerating their configured cadence.
+    if (pending_ && slot_ >= TEMPERATURE_COUNT) {
+      for (size_t i = TEMPERATURE_COUNT; i < SENSOR_COUNT; ++i) {
+        if (i == slot_ || poll_id(i) != poll_id(slot_) || !scheduler_.due(i, started_ms_)) continue;
+        scheduler_.mark_attempt(i, started_ms_);
+        if (result == Result::NONE) link_.timeout(i, active_mask_());
+        publish_slot_(i, result, value);
+      }
+    }
     slot_ = IDLE;
   }
   pending_ = false;
   parser_.reset();
   last_finished_ms_ = millis();
+}
+
+void OumanComponent::publish_slot_(size_t slot, Result result, float value) {
+  ChannelState state = ChannelState::COMM_ERROR;
+  if (result == Result::VALID) {
+    if (slot < TEMPERATURE_COUNT || decode_control(slot, parser_.data(), value)) {
+      state = ChannelState::ACTIVE;
+    } else {
+      value = NAN;
+      ESP_LOGW(TAG, "ID %u: invalid control value", unsigned(poll_id(slot)));
+    }
+  } else if (result == Result::SENSOR_ERROR) state = ChannelState::SENSOR_FAULT;
+  else if (result == Result::REJECTED) state = ChannelState::REJECTED;
+  set_state_(slot, state);
+  sensors_[slot]->publish_state(value);
 }
 
 void OumanComponent::loop() {
