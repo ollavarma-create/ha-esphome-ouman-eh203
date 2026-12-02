@@ -40,3 +40,7 @@ ESPHome 2026.11.2 / ESP-IDF build installed; all four entities displayed in Home
 Power-loss and sensor-fault test: 12:44:59.409–12:45:04.418 all four IDs timed out; each published NaN. At 12:45:13, IDs 18, 20 and 24 recovered; ID 21 reported Sensor disconnected and published NaN. The same three valid values and isolated room sensor fault repeated at 12:45:28. Home Assistant showed the room sensor as Unknown and the other three values normally. This demonstrates per-channel failure handling and automatic recovery from loss of controller communication. Room sensor restoration has not yet been observed in the supplied logs.
 
 Next: independently configurable measurement intervals, followed by conservative startup/configuration probe (distinguish disabled, unsupported, sensor fault and communication error). Keep fixed-size buffers and a single UART owner. ESP8266 hardware validation remains pending.
+
+## PR #3 — independent measurement intervals
+
+PR #2 merged. Each configured temperature now has an independent interval, inheriting the existing platform-level 15 s default unless overridden. Bounds 2 s–24 h, initial poll for every configured slot, round-robin selection of due slots, no catch-up bursts, unsigned millis() subtraction across rollover. Fixed-size scheduler storage, existing parser, timeout and one UART owner retained. Example intervals: outdoor 60 s, L1 supply 15 s, L1 room 60 s, DHW 10 s. Added host scheduler tests; physical acceptance pending. Startup/configuration probing intentionally deferred to PR #4.
