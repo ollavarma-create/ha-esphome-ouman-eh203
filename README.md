@@ -29,6 +29,8 @@ sensor:
   - platform: ouman_eh203
     uart_id: ouman_uart
     update_interval: 15s
+    auto_probe: true
+    probe_interval: 24h
     outdoor_temperature:
       name: Outdoor temperature
       update_interval: 60s
@@ -43,9 +45,15 @@ sensor:
       update_interval: 10s
 ```
 
-Use the PR #3 branch during testing; main supports the per-sensor intervals after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Use the PR #4 branch during testing; main supports automatic probing after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
-A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts only the expected 6/8-byte reply sizes. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
+A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
+
+## Automatic probe (PR #4; physical acceptance pending)
+
+Enabled by default, configurable via auto_probe (false restores PR #3 polling) and probe_interval (30s–24h, default 24h). Read only IDs 1 and 17 before ordinary startup polling, periodically, and after a confirmed all-polled-channel outage recovers. Failed identity/routing reads fall back to measurement polling and retry the probe after at most 60s (no immediate retries). Firmware decoding follows the Manager's ID1 model and version fields. Only firmware 2.15 with ID17 data offset 3 equal to 0C suppresses L1 room polling; 02 indicates configured. Unknown firmware, routing values or failed probe do not suppress the channel. Disabled entities remain registered in HA, publish NaN and are reconsidered at the next probe. If all channels are disabled, the periodic probe is the only link check.
+
+Sensor sentinel and rejection are distinct from communication errors; when auto_probe is enabled, their intervals are at least 120s and 600s respectively, never faster than the user setting. A rejection is not proof of permanent lack of support. Timeouts use the normal interval. After all currently polled channels have timed out without an intervening valid reply, a later valid/rejected/sensor-error reply schedules a probe and serialized refresh of configured non-disabled channels. The 37-byte fixed buffer is intentionally not a general block scanner. No HA button, no writes, no dynamic entity creation.
 
 ## Hardware
 
@@ -60,4 +68,6 @@ g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/protocol_test.cpp -o /tmp/o
 g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/scheduler_test.cpp -o /tmp/ouman-scheduler-test
 /tmp/ouman-scheduler-test
 python3 tests/test_codegen.py
+g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/probe_test.cpp -o /tmp/ouman-probe-test
+/tmp/ouman-probe-test
 ```

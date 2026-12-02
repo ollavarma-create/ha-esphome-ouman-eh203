@@ -33,6 +33,7 @@ class CodegenTest(unittest.TestCase):
         default = SimpleNamespace(total_milliseconds=15000)
         custom = SimpleNamespace(total_milliseconds=60000)
         config = {"id": "ouman", "uart_id": "uart", "update_interval": default,
+                  "auto_probe": True, "probe_interval": SimpleNamespace(total_milliseconds=86400000),
                   "outdoor_temperature": {"name": "Outdoor", "update_interval": custom},
                   "l1_supply_temperature": {"name": "Supply"}}
         asyncio.run(ns["to_code"](config))
@@ -42,6 +43,7 @@ class CodegenTest(unittest.TestCase):
         self.assertIs(config["update_interval"], default)
         self.assertIs(config["outdoor_temperature"]["update_interval"], custom)
         uart.register_uart_device.assert_awaited_once_with(var, config)
+        var.set_probe_options.assert_called_once_with(True, 86400000)
         self.assertEqual([x.args for x in var.set_temperature_sensor.call_args_list],
                          [(0, "outdoor", 60000), (1, "supply", 15000)])
 

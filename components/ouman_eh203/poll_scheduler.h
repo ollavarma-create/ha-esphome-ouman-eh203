@@ -15,6 +15,14 @@ class PollScheduler {
     }
   }
 
+  void set_interval(size_t slot, uint32_t interval_ms) {
+    if (slot < SENSOR_COUNT) intervals_[slot] = interval_ms;
+  }
+
+  void force_due(size_t slot) {
+    if (slot < SENSOR_COUNT) attempted_[slot] = false;
+  }
+
   uint32_t interval(size_t slot) const {
     return slot < SENSOR_COUNT ? intervals_[slot] : 0;
   }
