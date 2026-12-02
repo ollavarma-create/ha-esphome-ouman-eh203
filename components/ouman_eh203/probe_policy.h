@@ -7,13 +7,14 @@ namespace ouman_eh203 {
 enum class ChannelState : uint8_t { UNKNOWN, ACTIVE, DISABLED, SENSOR_FAULT, REJECTED, COMM_ERROR };
 enum class RoomRouting : uint8_t { UNKNOWN, ENABLED, DISABLED };
 
-// Only the bench firmware 2.15 routing observation authorizes suppression.
+// Identity and validated routing structure are required; version is diagnostic.
+// Routing semantics were bench-tested on 2.15; other firmware is provisional.
 // The ID1 decoder matches the Manager's identity decoder.
 inline uint8_t firmware_code(const uint8_t *data) {
   return data[4] == '2' && data[5] == '0' && data[6] == '3' ? data[8] : 0;
 }
 inline RoomRouting room_routing(uint8_t firmware, const uint8_t *data) {
-  if (firmware != 215) return RoomRouting::UNKNOWN;
+  if (firmware == 0) return RoomRouting::UNKNOWN;
   if (data[3] == 0x0c) return RoomRouting::DISABLED;
   if (data[3] == 0x02) return RoomRouting::ENABLED;
   return RoomRouting::UNKNOWN;
@@ -21,7 +22,7 @@ inline RoomRouting room_routing(uint8_t firmware, const uint8_t *data) {
 enum class T6Route : uint8_t { UNKNOWN, NOT_TEMPERATURE, L2_ROOM, FREE_TEMPERATURE };
 
 inline T6Route t6_route(uint8_t firmware, const uint8_t *data) {
-  if (firmware != 215) return T6Route::UNKNOWN;
+  if (firmware == 0) return T6Route::UNKNOWN;
   // Only one independently observed physical input-6 temperature route.
   const bool room = data[8] == 5;
   const bool free = data[9] == 5;

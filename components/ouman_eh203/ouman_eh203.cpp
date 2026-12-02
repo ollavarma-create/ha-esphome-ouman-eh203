@@ -69,7 +69,7 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
     if (identity_ok_) {
       ESP_LOGI(TAG, "Probe: EH-203 firmware %u.%02u", unsigned(firmware_ / 100), unsigned(firmware_ % 100));
       if (firmware_ != 215)
-        ESP_LOGI(TAG, "Probe: routing suppression not verified for this firmware");
+        ESP_LOGW(TAG, "Probe: routing interpretation provisional for this firmware; using validated layout");
     } else {
       ESP_LOGW(TAG, "Probe: identity unavailable or unknown");
     }
