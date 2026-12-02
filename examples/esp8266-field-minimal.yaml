@@ -1,0 +1,50 @@
+# Experimental ESP8266 field test; not yet compiled or hardware-validated.
+# ESPHome 2026.11.2 recommended for comparison with the ESP32 bench.
+# For an existing node, preserve its working board, name, pins and credentials.
+esphome:
+  name: ouman-eh203-8266
+  friendly_name: Ouman EH-203 ESP8266
+esp8266:
+  board: nodemcuv2
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+logger:
+  level: INFO
+api:
+  encryption:
+    key: !secret ouman_api_key
+ota:
+  - platform: esphome
+    encryption:
+
+external_components:
+  - source: github://ollavarma-create/ha-esphome-ouman-eh203@main
+    components: [ouman_eh203]
+    refresh: 0s
+
+uart:
+  id: ouman_uart
+  tx_pin: GPIO4
+  rx_pin: GPIO5
+  baud_rate: 4800
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+
+sensor:
+  - platform: ouman_eh203
+    uart_id: ouman_uart
+    update_interval: 60s
+    auto_probe: true
+    probe_interval: 60s
+    diagnostic_probe: false
+    outdoor_temperature:
+      name: Outdoor temperature
+    l1_supply_temperature:
+      name: L1 supply temperature
+    l1_room_temperature:
+      name: L1 room temperature
+    dhw_supply_temperature:
+      name: DHW supply temperature
