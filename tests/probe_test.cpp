@@ -40,6 +40,32 @@ int main() {
   routing[3] = 0x0b;
   assert(room_routing(215,routing) == RoomRouting::UNKNOWN);
 
+  uint8_t t6[31]{};
+  t6[8] = 5;
+  assert(t6_route(215,t6) == T6Route::L2_ROOM);
+  assert(t6_route(216,t6) == T6Route::UNKNOWN);
+  t6[8] = 0x0c; t6[9] = 5;
+  assert(t6_route(215,t6) == T6Route::FREE_TEMPERATURE);
+  t6[19] = 5;
+  assert(!t6_is_temperature(t6_route(215,t6)));
+  t6[19] = 0x0c; t6[11] = 5;
+  assert(!t6_is_temperature(t6_route(215,t6)));
+  t6[11] = 0x0c; t6[12] = 5;
+  assert(!t6_is_temperature(t6_route(215,t6)));
+  t6[12] = 0x0c; t6[8] = 5;
+  assert(!t6_is_temperature(t6_route(215,t6)));
+  t6[8] = 0x0c; t6[9] = 0x0c; t6[8] = 0x0b;
+  assert(!t6_is_temperature(t6_route(215,t6)));
+  assert(make_read_request(27,request) && request[1] == 0x81);
+  for (auto id : DIAGNOSTIC_IDS) {
+    assert(make_read_request(id,request) && request[1] == 0x81);
+    p.begin(id);
+    float v = 999;
+    uint8_t raw[]{2,6,4,0,id,0x86,0x5a,uint8_t(6+4+id+0x86+0x5a)};
+    Result res = Result::NONE;
+    for (auto b : raw) res = p.feed(b,v);
+    assert(res == Result::VALID && v == 999 && p.data()[0] == 0x86 && p.data()[1] == 0x5a);
+  }
   assert(effective_interval(60000,ChannelState::DISABLED,true) == 0);
   assert(effective_interval(60000,ChannelState::DISABLED,false) == 60000);
   assert(effective_interval(60000,ChannelState::SENSOR_FAULT,true) == 120000);
@@ -72,6 +98,10 @@ int main() {
   for (size_t i = 0; i < 8; ++i) link.timeout(i, 0xff);
   assert(link.reply());
   link.timeout(7, 0x80);
+  assert(link.reply());
+  for (size_t i = 0; i < 8; ++i) link.timeout(i, 0x1ff);
+  assert(!link.reply());
+  for (size_t i = 0; i < 9; ++i) link.timeout(i, 0x1ff);
   assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);

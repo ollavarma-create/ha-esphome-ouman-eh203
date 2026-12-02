@@ -5,13 +5,22 @@
 namespace esphome {
 namespace ouman_eh203 {
 
-static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24, 23, 25, 26, 33};
+static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24, 23, 25, 26, 33, 27};
 static constexpr size_t SENSOR_COUNT = sizeof(TEMPERATURE_IDS) / sizeof(TEMPERATURE_IDS[0]);
 static_assert(SENSOR_COUNT <= 16, "Link tracking mask capacity exceeded");
 
+static constexpr size_t T6_SLOT = SENSOR_COUNT - 1;
+static constexpr uint8_t DIAGNOSTIC_IDS[] = {19, 22, 28, 29, 30, 31, 32, 34, 41};
+static constexpr size_t DIAGNOSTIC_COUNT = sizeof(DIAGNOSTIC_IDS) / sizeof(DIAGNOSTIC_IDS[0]);
+
+inline bool diagnostic_id(uint8_t id) {
+  for (auto known : DIAGNOSTIC_IDS) if (known == id) return true;
+  return false;
+}
+
 // No arbitrary IDs or writes exposed.
 inline bool make_read_request(uint8_t id, uint8_t (&frame)[6]) {
-  bool allowed = id == 1 || id == 17;
+  bool allowed = id == 1 || id == 17 || diagnostic_id(id);
   for (auto known : TEMPERATURE_IDS) if (known == id) allowed = true;
   if (!allowed) return false;
   frame[0] = 0x02;
@@ -48,7 +57,7 @@ class TemperatureParser {
     if (sum != frame_[total - 1] || frame_[3] != 0) return Result::INVALID;
     if (total == 6 && frame_[4] == 0xff) return Result::REJECTED;
     if (total != size_t(expected + 4) || frame_[4] != id_) return Result::INVALID;
-    if (id_ == 1 || id_ == 17) return Result::VALID;
+    if (id_ == 1 || id_ == 17 || diagnostic_id(id_)) return Result::VALID;
     const uint16_t raw = (uint16_t(frame_[5]) << 8) | frame_[6];
     if (raw == 0x865a) return Result::SENSOR_ERROR;
     const int32_t signed_raw = raw >= 0x8000 ? int32_t(raw) - 65536 : raw;
