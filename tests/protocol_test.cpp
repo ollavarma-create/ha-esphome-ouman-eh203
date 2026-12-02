@@ -76,10 +76,10 @@ int main() {
   assert(feed(p,{2,6,3,0,51,101,uint8_t(6+3+51+101)},v) == Result::VALID);
   assert(!decode_control(14,p.data(),v));
   p.begin(45);
-  assert(feed(p,{2,6,4,0,45,0xfe,0x08,uint8_t(6+4+45+0xfe+8)},v) == Result::VALID);
+  assert(feed(p,{2,6,4,0,45,0xfe,0x08,uint8_t(6+4+45+0xfe + 8)},v) == Result::VALID);
   assert(decode_control(15,p.data(),v) && v == 1);
   assert(decode_control(16,p.data(),v) && v == 0);
-  assert(feed(p,{2,6,4,0,45,0xfe,0x10,uint8_t(6+4+45+0xfe+16)},v) == Result::VALID);
+  assert(feed(p,{2,6,4,0,45,0xfe,0x10,uint8_t(6+4+45+0xfe + 16)},v) == Result::VALID);
   assert(decode_control(15,p.data(),v) && v == 0);
   assert(decode_control(16,p.data(),v) && v == 1);
   assert(poll_id(11)==15 && poll_id(12)==15 && poll_id(16)==45);
