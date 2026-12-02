@@ -1,0 +1,30 @@
+# 2026-12-02 — ESP32 proof of concept (local Finnish time)
+
+Reused ESP32-WROOM-32D previously running an I2C MCP9808 temperature sensor. GPIO16/17 were not configured as UART in that YAML. Initial hookup caused EH-203 LCD to blank when USB power was applied. Disconnected hardware and investigated.
+
+Open-circuit AC between grounds: 23 V with dock, 18 V with laptop on battery, up to 25 V with previously working USB-RS232 adapter. No DC reported for the initial measurement. These are voltage observations, not leakage-current or insulation tests. MAX3232 supply 3.3 V, charge pumps approximately +/-6 V. Original adapter approximately +/-9 V. No hardware modifications needed for subsequent successful bench test.
+
+OTA handshake rejected after API key change; serial installation selected instead. CP210x USB bridge VID 10c4 PID ea60 detected. esptool.js reported invalid packet headers and bootMode 0x13 downloadMode false. Working manual sequence: press EN, press BOOT while EN held, release EN, keep BOOT held during programming, release BOOT afterwards. Normally BOOT need only be held through entering download mode.
+
+- 12:13:54: first ID 18 TX logged; 4800 8N1, 15 s interval.
+- 12:14:54 and 12:15:09: successful RS232 loopback, identical TX/RX 02 81 02 00 12 95.
+- RS232 idle output -6 V measured.
+- 12:18:24: malformed RX 02 81 02 80 12 95 (expected checksum 15); origin unknown.
+- 12:18:39: no reply logged.
+- 12:18:54: first valid response 02 0A 04 00 12 FE 66 84; LCD normal.
+- 12:19:09 through 12:22:09: 13 further valid replies. Header sequence 0A,12,1A,22,2A,32,3A,2E,06 (then 06 repeated); all data FE 66 = -4.10 C. SUM8 valid for all 14 replies. Header meanings unknown.
+
+Hypothesis: previous firmware left GPIO17 / MAX3232 TTL transmitter input in an undefined or non-idle state, potentially causing a BREAK or spurious traffic. GPIO16 also lacked UART configuration, but its direction is different. No controlled reproduction or pre-fix waveform capture, so causality is not proven. The new firmware established normal idle and successful communication; LCD remained functional. Do not deliberately reproduce the fault. The observed ground voltages alone do not explain the behavior, and galvanic isolation remains a separate safety consideration.
+
+Next: validate external component compilation, real sensor value in Home Assistant, timeout/recovery, startup behavior and ESP8266 compatibility.
+
+## First external component — physical acceptance, 2026-12-02
+
+PR #1 implementation compiled successfully with ESPHome 2026.11.2 (ESP-IDF, ESP32-WROOM-32D). Both GitHub Actions protocol test runs succeeded.
+
+- 12:28:30: native ESPHome sensor published Outdoor temperature = -4.10 °C from ID 18.
+- 12:30: Home Assistant showed -4.10 °C via ESPHome Native API.
+- 12:31: EH-203 powered off; ESP32 remained powered. Home Assistant showed Unknown rather than a stale measurement.
+- 12:32: EH-203 powered on; Home Assistant recovered to -4.10 °C without an ESP32 restart, per operator acceptance test.
+
+Result: initial ESP32 read-only sensor, end-to-end integration, loss of controller communication and automatic recovery all passed. Exact recovery latency and OTA installation method were not recorded. ESP8266, extended polling, reset-time electrical behavior and permanent installation safety remain unverified. No change to component source was made for this documentation checkpoint.
