@@ -70,6 +70,17 @@ int main() {
     for (auto b : frame) r = p.feed(b,v);
     assert(r == Result::INVALID);
   }
+  // Reconstructed regression payload based on the observed +5 C shift.
+  targets[14] = 27; targets[15] = 46; targets[25] = 5; targets[26] = 51;
+  p.begin(15);
+  uint8_t shifted[37]{2,6,33,0,15};
+  for (size_t i = 0; i < 31; ++i) shifted[5+i] = targets[i];
+  for (size_t i = 1; i < 36; ++i) shifted[36] += shifted[i];
+  Result shifted_result = Result::NONE;
+  for (auto b : shifted) shifted_result = p.feed(b,v);
+  assert(shifted_result == Result::VALID);
+  assert(decode_control(11,p.data(),v) && v == 27);
+  assert(decode_control(12,p.data(),v) && v == 51);
   p.begin(51);
   assert(feed(p,{2,6,3,0,51,100,uint8_t(6+3+51+100)},v) == Result::VALID);
   assert(decode_control(14,p.data(),v) && v == 100);

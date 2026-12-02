@@ -135,13 +135,13 @@ Optional YAML entries in the same platform:
 | Option | Decimal ID / payload | Interpretation |
 |---|---|---|
 | l1_target_temperature | 15[14] | Calculated L1 final target, unsigned °C |
-| l2_target_temperature | 15[26] | L2 target, LCD curve value matched at 46 °C; final corrected semantics pending |
+| l2_target_temperature | 15[26] | L2 corrected target (LCD Yhteisvaikutus), 46 → 51 °C with +5 °C shift |
 | dhw_setpoint | 16[1:3] | Configured DHW setpoint, BE /10 °C |
 | dhw_valve_command | 51[0] | Command percent 0–100; not measured position |
 | relay1_command | 45[1] bit 3 | Command state 0/1; not physical feedback |
 | relay2_command | 45[1] bit 4 | Command state 0/1; not physical feedback |
 
-Source: Manager PARAMETER_MAP.md and monitoring.py. Relay entities are numeric (0=off, 1=on) so NaN can represent a missing response instead of false/off. All use the existing single UART owner, independent intervals and error handling; due siblings sharing ID15 or ID45 reuse one validated frame. Link mask expanded to 32 bits. ID15/16 have 31-byte data, ID51 one byte, ID45 two bytes; no larger buffer needed. ID49/50 L1/L2 valve candidates not exposed as confirmed percentages. L2 target is opt-in. Baseline LCD “Käyrän muk.” matched 46 °C; earlier offset26 changes under compensation support the final-target interpretation, but comparison with the corrected LCD target remains pending. Earlier test YAML key l2_target_temperature_candidate is replaced by l2_target_temperature before merge. No new firmware gates, writes or alarm interpretation.
+Source: Manager PARAMETER_MAP.md and monitoring.py. Relay entities are numeric (0=off, 1=on) so NaN can represent a missing response instead of false/off. All use the existing single UART owner, independent intervals and error handling; due siblings sharing ID15 or ID45 reuse one validated frame. Link mask expanded to 32 bits. ID15/16 have 31-byte data, ID51 one byte, ID45 two bytes; no larger buffer needed. ID49/50 L1/L2 valve candidates not exposed as confirmed percentages. L2 target is opt-in. Baseline LCD curve value matched 46 °C; after +5 °C parallel shift the operator reported LCD “Yhteisvaikutus” 51 °C and ESPHome published 51 °C. Final corrected-target mapping is bench-confirmed on 2.15. Earlier test YAML key l2_target_temperature_candidate is replaced by l2_target_temperature before merge. No new firmware gates, writes or alarm interpretation.
 
 ## Hardware
 

@@ -112,3 +112,7 @@ ESP32 user log 13:52:20–13:53:00 confirms finite L1 final target 28 C, L2 cand
 ### PR #7 — L2 target LCD comparison, 2026-12-02
 
 Operator reports LCD L2 Menovesi: “Käyrän muk. 46C”, matching ID15[26] published 46.00 C at 13:52:41.605. This is a baseline LCD curve-value match, not independent proof of final corrected target semantics: earlier Manager experiments distinguished offset15 base from offset26 changes under shift, autumn and shutdown. Rename pre-merge YAML key to l2_target_temperature, retain qualification in docs and code. Next compare LCD corrected/final target under nonzero correction, preferably one controlled change. Both Actions runs for 523464c passed. No decoder or timing changes.
+
+### PR #7 — L2 corrected target acceptance, 2026-12-02
+
+Following +5 °C L2 parallel shift, operator reported LCD Yhteisvaikutus = 51 °C. At 14:00:45.209 ESPHome published L2 ID15[26] = 51.00 °C (baseline 46.00 °C) and L1 ID15[14] = 27.00 °C. PASS for L2 corrected target mapping on bench firmware 2.15, consistent with earlier Manager compensation experiments. ID15[15] base mapping remains supported by earlier raw captures; current log does not independently show that offset. Regression uses reconstructed payload, not a new raw capture. No change to decoder or scheduling. DHW setpoint and relay transition acceptance still pending. No new writes.
