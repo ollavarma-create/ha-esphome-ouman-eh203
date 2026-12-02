@@ -44,3 +44,7 @@ Next: independently configurable measurement intervals, followed by conservative
 ## PR #3 — independent measurement intervals
 
 PR #2 merged. Each configured temperature now has an independent interval, inheriting the existing platform-level 15 s default unless overridden. Bounds 2 s–24 h, initial poll for every configured slot, round-robin selection of due slots, no catch-up bursts, unsigned millis() subtraction across rollover. Fixed-size scheduler storage, existing parser, timeout and one UART owner retained. Example intervals: outdoor 60 s, L1 supply 15 s, L1 room 60 s, DHW 10 s. Added host scheduler tests; physical acceptance pending. Startup/configuration probing intentionally deferred to PR #4.
+
+### PR #3 — ESPHome code-generation correction
+
+First ESPHome 2026.11.2 build generated set_update_interval(15000) for OumanComponent, which now derives from Component instead of PollingComponent. The shared YAML update_interval is a scheduler fallback, not an ESPHome PollingComponent setting. Preserve the original config and remove that key only from the copy passed to cg.register_component. Nested sensor intervals and UART registration remain unchanged. Added a Python regression test exercising to_code with lightweight API doubles. Real ESPHome rebuild remains pending.

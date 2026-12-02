@@ -48,7 +48,12 @@ FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
 
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    # register_component treats update_interval as PollingComponent's setter.
+    # Our Component owns its scheduler; preserve YAML compatibility without
+    # forwarding that reserved key to ESPHome's component registration.
+    component_config = config.copy()
+    component_config.pop(CONF_UPDATE_INTERVAL, None)
+    await cg.register_component(var, component_config)
     await uart.register_uart_device(var, config)
     for index, key in enumerate(SENSORS):
         if key in config:
