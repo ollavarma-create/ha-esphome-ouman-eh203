@@ -49,17 +49,23 @@ void OumanComponent::set_state_(size_t slot, ChannelState state) {
   states_[slot] = state;
   const uint32_t after = effective_interval(normal_intervals_[slot], state, probe_.enabled());
   scheduler_.set_interval(slot, after);
-  ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[slot]),
-           static_cast<unsigned>(state), static_cast<unsigned long>(after));
+  // Recovery resets all channels in one loop iteration; log the batch once
+  // instead of producing a burst of per-channel UNKNOWN messages.
+  if (state != ChannelState::UNKNOWN)
+    ESP_LOGD(TAG, "ID %u: state %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[slot]),
+             static_cast<unsigned>(state), static_cast<unsigned long>(after));
   if (before == 0 && after != 0) scheduler_.force_due(slot);
 }
 
 void OumanComponent::refresh_channels_() {
+  unsigned count = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i) {
     if (sensors_[i] == nullptr || states_[i] == ChannelState::DISABLED) continue;
     set_state_(i, ChannelState::UNKNOWN);
     scheduler_.force_due(i);
+    ++count;
   }
+  ESP_LOGD(TAG, "Recovery refresh: %u channels due", count);
 }
 
 void OumanComponent::finish_probe_(Result result, uint32_t now) {

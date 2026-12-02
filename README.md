@@ -86,7 +86,7 @@ All eight channels published finite values to Home Assistant on 2026-12-02, with
 
 All use two-byte signed big-endian /100 and the existing 865A sentinel rule, as in Manager monitoring.py. Existing four slot indices and options are unchanged; omit any unwanted channel. No new routing-based suppression is inferred. ID17 selected routing offsets are logged at DEBUG for bench comparison; no identity bytes are logged. T6/ID27 is now optionally available with strict temperature routing checks (see below). T10 and T11 were identified by successive bench resistor changes and are now optional sensors. Configuration-disable/re-enable and fault backoff acceptance remain pending; full link recovery with eight active channels passed in PR #6.
 
-## Conditional T6 and input diagnostics (PR #6, physical acceptance pending)
+## Conditional T6 and input diagnostics (PR #6, ESP32 activation tested)
 
 Add the following optional entries to the existing platform YAML:
 
@@ -101,9 +101,11 @@ Add the following optional entries to the existing platform YAML:
 
 T6 uses decimal ID27 after validated EH-203 identity and routing replies when physical input 6 (routing code 05) is uniquely assigned to L2 room (ID17 offset 8) or free temperature (offset 9), with no conflicting measurement route. Unrecognized identity, unavailable routing, bus, wind, pressure and ambiguous routes do not permit temperature publication. Firmware version is not a hard gate; semantics on versions other than 2.15 remain provisional. An unassigned T6 publishes NaN and remains suspended until the next successful probe. Each active T6 sample is bracketed by matching ID17 reads; this is not an atomic snapshot and cannot exclude a transient change between reads. No T6 pressure or wind decoding. The entity has a generic T6 name because the role may change. Both T6 and diagnostics require auto_probe.
 
-diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32; no HA entities or assumed physical mapping. IDs 34 and 41 were moved out of the diagnostic-only list after successive bench resistor perturbations isolated T10 and T11 (10.30 and 25.20 °C respectively). They now use the ordinary temperature decoder, including the 865A sentinel rule, with optional t10_temperature and t11_temperature entities. New named entities still require ESPHome bench acceptance. The LS3/LS2 labels are the default input names, not dynamically decoded names. Disable diagnostics after experiments. No arbitrary scans or writes.
+diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32; no HA entities or assumed physical mapping. IDs 34 and 41 were moved out of the diagnostic-only list after successive bench resistor perturbations isolated T10 and T11 (10.30 and 25.20 °C respectively). They now use the ordinary temperature decoder, including the 865A sentinel rule, with optional t10_temperature and t11_temperature entities. Both new entities published the expected 10.30 and 25.20 °C in the ESP32 bench test. All eleven configured temperature entities published finite values after enabling T6 as L2 room without restarting ESP32. Free-temperature and non-temperature transitions, and legacy hardware, still require physical acceptance. The LS3/LS2 labels are the default input names, not dynamically decoded names. Disable diagnostics after experiments. No arbitrary scans or writes.
 
 The Manager's observed 1.43 read profile and modern 2.15/2.16 profile agree on ID1/17 payload lengths (31 bytes) and ID18–34/41 (2 bytes). Differences elsewhere (58/59, 60–66) do not gate temperature reads. The operator reports earlier ESP8266 code works on a friend's 1.4x controller; this is not physical validation of the current component or T6 routing on legacy firmware.
+
+Recovery with ten active channels was physically tested; all refreshed within 2.808 s of recovery detection with diagnostics disabled. One 59 ms component-operation warning occurred during the batch refresh. The recovery reset log has been consolidated to one DEBUG message to reduce logging overhead; timing improvement is not yet measured.
 
 ## Hardware
 
