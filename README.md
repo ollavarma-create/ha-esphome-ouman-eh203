@@ -1,10 +1,12 @@
 # Ouman EH-203 for ESPHome / Home Assistant
 
-Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Initial scope: outdoor temperature, ID 18, every 15 seconds. No controller settings or operating modes can be written by this component.
+Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Four optional temperature sensors (IDs 18, 20, 21, 24), queried sequentially once per 15-second poll cycle by one UART owner. No controller settings or operating modes can be written by this component.
 
 The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
 ## Test on an existing ESPHome device
+
+PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component passed ESP32 compilation, Home Assistant publication of all four measurements, controller power-loss recovery and isolation of a disconnected room sensor on 2026-12-02. ESP8266 remains untested.
 
 Keep the existing device name, Wi-Fi, API and OTA credentials when updating an already registered node. Remove the earlier UART dummy receiver and periodic uart.write action. Keep the UART exclusively for this component.
 
@@ -26,13 +28,20 @@ uart:
 sensor:
   - platform: ouman_eh203
     uart_id: ouman_uart
-    name: Outdoor temperature
     update_interval: 15s
+    outdoor_temperature:
+      name: Outdoor temperature
+    l1_supply_temperature:
+      name: L1 supply temperature
+    l1_room_temperature:
+      name: L1 room temperature
+    dhw_supply_temperature:
+      name: DHW supply temperature
 ```
 
-The main ref above is available after PR #1 is merged; pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Use the PR branch during testing; the main ref above uses the new schema after PR #2 is merged. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
-A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. Header flags are not interpreted. The initial parser accepts only the expected 6/8-byte reply sizes.
+A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. Each enabled sensor is polled once per cycle, with at least 150 ms quiet time between requests. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts only the expected 6/8-byte reply sizes. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
 ## Hardware
 

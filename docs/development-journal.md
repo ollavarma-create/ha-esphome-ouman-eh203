@@ -28,3 +28,15 @@ PR #1 implementation compiled successfully with ESPHome 2026.11.2 (ESP-IDF, ESP3
 - 12:32: EH-203 powered on; Home Assistant recovered to -4.10 °C without an ESP32 restart, per operator acceptance test.
 
 Result: initial ESP32 read-only sensor, end-to-end integration, loss of controller communication and automatic recovery all passed. Exact recovery latency and OTA installation method were not recorded. ESP8266, extended polling, reset-time electrical behavior and permanent installation safety remain unverified. No change to component source was made for this documentation checkpoint.
+
+## PR #2 — shared polling engine
+
+PR #1 merged. PR #2 expands to four optional temperatures (IDs 18 outdoor, 20 L1 supply, 21 L1 room, 24 DHW supply) from the Manager's confirmed evidence. Uses one fixed-buffer UART reader, one in-flight request, a 150 ms quiet guard, and per-sensor failure publication. ESP32/ESP8266 share read_byte(); ESP8266 example switches to experimental software UART GPIO4/5 to avoid ROM logs on UART0. No hardware validation for this change yet.
+
+### PR #2 — ESP32 physical acceptance, 2026-12-02
+
+ESPHome 2026.11.2 / ESP-IDF build installed; all four entities displayed in Home Assistant. Three GitHub Actions protocol test runs succeeded. 12:40:13–12:42:58: 12 complete polling cycles, 48 finite sensor publications: ID 18 -4.10 °C, ID 20 41.30 °C, ID 21 25.00 °C, ID 24 25.10 °C. Publication spacing approximately 200 ms; Device Builder API client disconnected during the first cycle without interrupting polling.
+
+Power-loss and sensor-fault test: 12:44:59.409–12:45:04.418 all four IDs timed out; each published NaN. At 12:45:13, IDs 18, 20 and 24 recovered; ID 21 reported Sensor disconnected and published NaN. The same three valid values and isolated room sensor fault repeated at 12:45:28. Home Assistant showed the room sensor as Unknown and the other three values normally. This demonstrates per-channel failure handling and automatic recovery from loss of controller communication. Room sensor restoration has not yet been observed in the supplied logs.
+
+Next: independently configurable measurement intervals, followed by conservative startup/configuration probe (distinguish disabled, unsupported, sensor fault and communication error). Keep fixed-size buffers and a single UART owner. ESP8266 hardware validation remains pending.

@@ -5,18 +5,33 @@
 namespace esphome {
 namespace ouman_eh203 {
 
-// Initial scope: only ID 18, outdoor temperature. No write operation.
-static constexpr uint8_t READ_OUTDOOR[] = {0x02, 0x81, 0x02, 0x00, 0x12, 0x95};
+static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24};
+static constexpr size_t SENSOR_COUNT = sizeof(TEMPERATURE_IDS) / sizeof(TEMPERATURE_IDS[0]);
+
+// No arbitrary IDs or writes exposed.
+inline bool make_read_request(uint8_t id, uint8_t (&frame)[6]) {
+  bool allowed = false;
+  for (auto known : TEMPERATURE_IDS) if (known == id) allowed = true;
+  if (!allowed) return false;
+  frame[0] = 0x02;
+  frame[1] = 0x81;
+  frame[2] = 0x02;
+  frame[3] = 0;
+  frame[4] = id;
+  frame[5] = uint8_t(0x83 + id);
+  return true;
+}
+
 enum class Result : uint8_t { NONE, INVALID, REJECTED, SENSOR_ERROR, VALID };
 
-class OutdoorParser {
+class TemperatureParser {
  public:
   void reset() { size_ = 0; }
+  void begin(uint8_t id) { reset(); id_ = id; }
   Result feed(uint8_t byte, float &temperature) {
     if (size_ == 0 && byte != 0x02) return Result::NONE;
     frame_[size_++] = byte;
     if (size_ < 3) return Result::NONE;
-    // Only the two documented reply sizes for this transaction are supported.
     if (frame_[2] != 2 && frame_[2] != 4) {
       reset();
       if (byte == 0x02) frame_[size_++] = byte;
@@ -29,8 +44,7 @@ class OutdoorParser {
     for (size_t i = 1; i < total - 1; ++i) sum += frame_[i];
     if (sum != frame_[total - 1] || frame_[3] != 0) return Result::INVALID;
     if (total == 6 && frame_[4] == 0xff) return Result::REJECTED;
-    if (total != 8 || frame_[4] != 0x12) return Result::INVALID;
-    // Header flags are deliberately not interpreted.
+    if (total != 8 || frame_[4] != id_) return Result::INVALID;
     const uint16_t raw = (uint16_t(frame_[5]) << 8) | frame_[6];
     if (raw == 0x865a) return Result::SENSOR_ERROR;
     const int32_t signed_raw = raw >= 0x8000 ? int32_t(raw) - 65536 : raw;
@@ -41,6 +55,7 @@ class OutdoorParser {
  private:
   uint8_t frame_[8]{};
   size_t size_{0};
+  uint8_t id_{18};
 };
 
 }  // namespace ouman_eh203
