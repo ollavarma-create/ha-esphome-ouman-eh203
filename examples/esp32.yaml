@@ -62,3 +62,9 @@ sensor:
     l2_return_temperature:
       name: L2 return temperature
       update_interval: 30s
+    t10_temperature:
+      name: T10 district heating return LS3
+      update_interval: 30s
+    t11_temperature:
+      name: T11 district heating return LS2
+      update_interval: 30s

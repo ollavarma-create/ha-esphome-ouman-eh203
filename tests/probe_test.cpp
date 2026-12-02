@@ -1,6 +1,7 @@
 #include "../components/ouman_eh203/probe_policy.h"
 #include "../components/ouman_eh203/poll_scheduler.h"
 #include <cassert>
+#include <cmath>
 using namespace esphome::ouman_eh203;
 
 static Result block(TemperatureParser &p, uint8_t id, const uint8_t (&data)[31], bool corrupt = false) {
@@ -73,6 +74,24 @@ int main() {
     for (auto b : raw) res = p.feed(b,v);
     assert(res == Result::VALID && v == 999 && p.data()[0] == 0x86 && p.data()[1] == 0x5a);
   }
+  // Independent bench perturbations: T10 = 10.30 C, T11 = 25.20 C.
+  assert(TEMPERATURE_IDS[9] == 34 && TEMPERATURE_IDS[10] == 41);
+  assert(!diagnostic_id(34) && !diagnostic_id(41));
+  for (size_t slot = 9; slot <= 10; ++slot) {
+    const uint8_t id = TEMPERATURE_IDS[slot];
+    const uint8_t hi = slot == 9 ? 0x04 : 0x09;
+    const uint8_t lo = slot == 9 ? 0x06 : 0xd8;
+    assert(make_read_request(id,request) && request[1] == 0x81);
+    p.begin(id);
+    float v = 999;
+    uint8_t frame[]{2,6,4,0,id,hi,lo,uint8_t(6+4+id+hi+lo)};
+    Result res = Result::NONE;
+    for (auto b : frame) res = p.feed(b,v);
+    assert(res == Result::VALID && std::fabs(v-(slot == 9 ? 10.30f : 25.20f)) < 0.001f);
+    uint8_t missing[]{2,6,4,0,id,0x86,0x5a,uint8_t(6+4+id+0x86+0x5a)};
+    for (auto b : missing) res = p.feed(b,v);
+    assert(res == Result::SENSOR_ERROR);
+  }
   assert(effective_interval(60000,ChannelState::DISABLED,true) == 0);
   assert(effective_interval(60000,ChannelState::DISABLED,false) == 60000);
   assert(effective_interval(60000,ChannelState::SENSOR_FAULT,true) == 120000);
@@ -109,6 +128,10 @@ int main() {
   for (size_t i = 0; i < 8; ++i) link.timeout(i, 0x1ff);
   assert(!link.reply());
   for (size_t i = 0; i < 9; ++i) link.timeout(i, 0x1ff);
+  assert(link.reply());
+  for (size_t i = 0; i < 10; ++i) link.timeout(i, 0x7ff);
+  assert(!link.reply());
+  for (size_t i = 0; i < 11; ++i) link.timeout(i, 0x7ff);
   assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);

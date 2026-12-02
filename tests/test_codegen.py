@@ -24,14 +24,15 @@ class CodegenTest(unittest.TestCase):
         self.assertEqual(sensor_keys, ("outdoor_temperature", "l1_supply_temperature",
                                       "l1_room_temperature", "dhw_supply_temperature",
                                       "l1_return_temperature", "dhw_circulation_temperature",
-                                      "l2_supply_temperature", "l2_return_temperature", "t6_temperature"))
+                                      "l2_supply_temperature", "l2_return_temperature", "t6_temperature",
+                                      "t10_temperature", "t11_temperature"))
         unit = ast.Module(body=[fn], type_ignores=[])
         var = Mock()
         register_component = AsyncMock()
         cg = SimpleNamespace(new_Pvariable=Mock(return_value=var),
                              register_component=register_component, add=Mock())
         uart = SimpleNamespace(register_uart_device=AsyncMock())
-        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6"]))
+        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6", "t10", "t11"]))
         ns = dict(cg=cg, uart=uart, sensor=sensor, CONF_ID="id",
                   CONF_UPDATE_INTERVAL="update_interval",
                   SENSORS=sensor_keys)
@@ -46,7 +47,9 @@ class CodegenTest(unittest.TestCase):
                   "dhw_circulation_temperature": {"name": "Circulation"},
                   "l2_supply_temperature": {"name": "L2 supply"},
                   "l2_return_temperature": {"name": "L2 return", "update_interval": custom},
-                  "t6_temperature": {"name": "T6", "update_interval": custom}}
+                  "t6_temperature": {"name": "T6", "update_interval": custom},
+                  "t10_temperature": {"name": "T10"},
+                  "t11_temperature": {"name": "T11", "update_interval": custom}}
         asyncio.run(ns["to_code"](config))
         passed_config = register_component.await_args.args[1]
         self.assertNotIn("update_interval", passed_config)
@@ -59,7 +62,7 @@ class CodegenTest(unittest.TestCase):
         self.assertEqual([x.args for x in var.set_temperature_sensor.call_args_list],
                          [(0, "outdoor", 60000), (1, "supply", 15000),
                           (4, "l1return", 15000), (5, "circulation", 15000),
-                          (6, "l2supply", 15000), (7, "l2return", 60000), (8, "t6", 60000)])
+                          (6, "l2supply", 15000), (7, "l2return", 60000), (8, "t6", 60000), (9, "t10", 15000), (10, "t11", 60000)])
 
 
 if __name__ == "__main__":

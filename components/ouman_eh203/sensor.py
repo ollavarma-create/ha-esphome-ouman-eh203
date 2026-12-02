@@ -19,6 +19,8 @@ SENSORS = (
     "l2_supply_temperature",
     "l2_return_temperature",
     "t6_temperature",
+    "t10_temperature",
+    "t11_temperature",
 )
 
 # Bound intervals for predictable traffic and rollover-safe scheduling.

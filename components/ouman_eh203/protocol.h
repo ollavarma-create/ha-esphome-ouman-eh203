@@ -5,12 +5,13 @@
 namespace esphome {
 namespace ouman_eh203 {
 
-static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24, 23, 25, 26, 33, 27};
+static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24, 23, 25, 26, 33, 27, 34, 41};
 static constexpr size_t SENSOR_COUNT = sizeof(TEMPERATURE_IDS) / sizeof(TEMPERATURE_IDS[0]);
 static_assert(SENSOR_COUNT <= 16, "Link tracking mask capacity exceeded");
 
-static constexpr size_t T6_SLOT = SENSOR_COUNT - 1;
-static constexpr uint8_t DIAGNOSTIC_IDS[] = {19, 22, 28, 29, 30, 31, 32, 34, 41};
+static constexpr size_t T6_SLOT = 8;
+static_assert(TEMPERATURE_IDS[T6_SLOT] == 27, "T6 slot mismatch");
+static constexpr uint8_t DIAGNOSTIC_IDS[] = {19, 22, 28, 29, 30, 31, 32};
 static constexpr size_t DIAGNOSTIC_COUNT = sizeof(DIAGNOSTIC_IDS) / sizeof(DIAGNOSTIC_IDS[0]);
 
 inline bool diagnostic_id(uint8_t id) {

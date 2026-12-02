@@ -1,6 +1,6 @@
 # Ouman EH-203 for ESPHome / Home Assistant
 
-Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Nine optional temperature sensors (IDs 18, 20, 21, 24, 23, 25, 26, 33, conditional 27), queried sequentially at configurable per-sensor intervals by one UART owner. No controller settings or operating modes can be written by this component.
+Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Eleven optional temperature sensors (IDs 18, 20, 21, 24, 23, 25, 26, 33, conditional 27, 34, 41), queried sequentially at configurable per-sensor intervals by one UART owner. No controller settings or operating modes can be written by this component.
 
 The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
@@ -55,13 +55,19 @@ sensor:
     l2_return_temperature:
       name: L2 return temperature
       update_interval: 30s
+    t10_temperature:
+      name: T10 district heating return LS3
+      update_interval: 30s
+    t11_temperature:
+      name: T11 district heating return LS2
+      update_interval: 30s
 ```
 
 Use the PR #6 branch for conditional T6 and diagnostic testing; main supports these additions after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
-## Automatic probe (PR #4; physical acceptance pending)
+## Automatic probe (ESP32 recovery tested)
 
 Enabled by default, configurable via auto_probe (false restores PR #3 polling) and probe_interval (30s–24h, default 24h). Read only IDs 1 and 17 before ordinary startup polling, periodically, and after a confirmed all-polled-channel outage recovers. Failed identity/routing reads fall back to measurement polling and retry the probe after at most 60s (no immediate retries). Firmware decoding follows the Manager's ID1 model and version fields. A valid EH-203 identity and validated 31-byte ID17 payload with data offset 3 equal to 0C suppress L1 room polling; 02 indicates configured. Firmware version is diagnostic rather than an allowlist. Routing semantics are bench-tested on 2.15 and provisional on other versions (warning logged). Unrecognized identity, routing values or failed probe do not suppress the channel. Disabled entities remain registered in HA, publish NaN and are reconsidered at the next probe. If all channels are disabled, the periodic probe is the only link check.
 
@@ -78,7 +84,7 @@ Sensor sentinel and rejection are distinct from communication errors; when auto_
 
 All eight channels published finite values to Home Assistant on 2026-12-02, with the four new values matching earlier Manager observations. The periodic probe and routing diagnostics also passed. This does not independently establish every routing field or firmware variant.
 
-All use two-byte signed big-endian /100 and the existing 865A sentinel rule, as in Manager monitoring.py. Existing four slot indices and options are unchanged; omit any unwanted channel. No new routing-based suppression is inferred. ID17 selected routing offsets are logged at DEBUG for bench comparison; no identity bytes are logged. T6/ID27 is now optionally available with strict temperature routing checks (see below). IDs for T10/T11 require new evidence. PR #4's configuration-disable/re-enable, fault backoff and link-recovery acceptance remain pending.
+All use two-byte signed big-endian /100 and the existing 865A sentinel rule, as in Manager monitoring.py. Existing four slot indices and options are unchanged; omit any unwanted channel. No new routing-based suppression is inferred. ID17 selected routing offsets are logged at DEBUG for bench comparison; no identity bytes are logged. T6/ID27 is now optionally available with strict temperature routing checks (see below). T10 and T11 were identified by successive bench resistor changes and are now optional sensors. Configuration-disable/re-enable and fault backoff acceptance remain pending; full link recovery with eight active channels passed in PR #6.
 
 ## Conditional T6 and input diagnostics (PR #6, physical acceptance pending)
 
@@ -95,7 +101,7 @@ Add the following optional entries to the existing platform YAML:
 
 T6 uses decimal ID27 after validated EH-203 identity and routing replies when physical input 6 (routing code 05) is uniquely assigned to L2 room (ID17 offset 8) or free temperature (offset 9), with no conflicting measurement route. Unrecognized identity, unavailable routing, bus, wind, pressure and ambiguous routes do not permit temperature publication. Firmware version is not a hard gate; semantics on versions other than 2.15 remain provisional. An unassigned T6 publishes NaN and remains suspended until the next successful probe. Each active T6 sample is bracketed by matching ID17 reads; this is not an atomic snapshot and cannot exclude a transient change between reads. No T6 pressure or wind decoding. The entity has a generic T6 name because the role may change. Both T6 and diagnostics require auto_probe.
 
-diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32, 34, 41; no HA entities or assumed physical mapping. Earlier 2.15 fixtures have identical 0D5C payloads for IDs 34 and 41. Compare logs with LCD and one isolated resistor change at a time to establish T10/T11. Disable diagnostics after experiments. No arbitrary scans or writes.
+diagnostic_probe defaults to false. When enabled, each successful probe additionally logs raw two-byte payloads for decimal IDs 19, 22, 28–32; no HA entities or assumed physical mapping. IDs 34 and 41 were moved out of the diagnostic-only list after successive bench resistor perturbations isolated T10 and T11 (10.30 and 25.20 °C respectively). They now use the ordinary temperature decoder, including the 865A sentinel rule, with optional t10_temperature and t11_temperature entities. New named entities still require ESPHome bench acceptance. The LS3/LS2 labels are the default input names, not dynamically decoded names. Disable diagnostics after experiments. No arbitrary scans or writes.
 
 The Manager's observed 1.43 read profile and modern 2.15/2.16 profile agree on ID1/17 payload lengths (31 bytes) and ID18–34/41 (2 bytes). Differences elsewhere (58/59, 60–66) do not gate temperature reads. The operator reports earlier ESP8266 code works on a friend's 1.4x controller; this is not physical validation of the current component or T6 routing on legacy firmware.
 
