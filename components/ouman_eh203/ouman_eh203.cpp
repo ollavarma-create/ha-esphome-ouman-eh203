@@ -86,7 +86,11 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
   if (slot_ == DIAGNOSTIC) {
     if (result == Result::VALID) {
       const auto *d = parser_.data();
-      ESP_LOGI(TAG, "Diagnostic ID %u raw %02X %02X", unsigned(current_id_()), unsigned(d[0]), unsigned(d[1]));
+      const uint8_t id = current_id_();
+      if (single_byte_payload(id))
+        ESP_LOGI(TAG, "Diagnostic ID %u raw %02X (decimal %u)", unsigned(id), unsigned(d[0]), unsigned(d[0]));
+      else
+        ESP_LOGI(TAG, "Diagnostic ID %u raw %02X %02X", unsigned(id), unsigned(d[0]), unsigned(d[1]));
     }
     if (++diagnostic_index_ == DIAGNOSTIC_COUNT) complete_probe_(now);
     else waiting_since_ = now;

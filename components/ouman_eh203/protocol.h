@@ -33,8 +33,10 @@ inline bool decode_control(size_t slot, const uint8_t *d, float &value) {
 
 static constexpr size_t T6_SLOT = 8;
 static_assert(TEMPERATURE_IDS[T6_SLOT] == 27, "T6 slot mismatch");
-static constexpr uint8_t DIAGNOSTIC_IDS[] = {19, 22, 28, 29, 30, 31, 32};
+static constexpr uint8_t DIAGNOSTIC_IDS[] = {19, 22, 28, 29, 30, 31, 32, 49, 50};
 static constexpr size_t DIAGNOSTIC_COUNT = sizeof(DIAGNOSTIC_IDS) / sizeof(DIAGNOSTIC_IDS[0]);
+
+inline bool single_byte_payload(uint8_t id) { return id == 49 || id == 50 || id == 51; }
 
 inline bool diagnostic_id(uint8_t id) {
   for (auto known : DIAGNOSTIC_IDS) if (known == id) return true;
@@ -66,7 +68,7 @@ class TemperatureParser {
     if (size_ == 0 && byte != 0x02) return Result::NONE;
     frame_[size_++] = byte;
     if (size_ < 3) return Result::NONE;
-    const uint8_t expected = (id_ == 1 || id_ == 17 || id_ == 15 || id_ == 16) ? 33 : (id_ == 51 ? 3 : 4);
+    const uint8_t expected = (id_ == 1 || id_ == 17 || id_ == 15 || id_ == 16) ? 33 : (single_byte_payload(id_) ? 3 : 4);
     if (frame_[2] != 2 && frame_[2] != expected) {
       reset();
       if (byte == 0x02) frame_[size_++] = byte;

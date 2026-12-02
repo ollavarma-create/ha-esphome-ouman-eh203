@@ -116,3 +116,7 @@ Operator reports LCD L2 Menovesi: “Käyrän muk. 46C”, matching ID15[26] pub
 ### PR #7 — L2 corrected target acceptance, 2026-12-02
 
 Following +5 °C L2 parallel shift, operator reported LCD Yhteisvaikutus = 51 °C. At 14:00:45.209 ESPHome published L2 ID15[26] = 51.00 °C (baseline 46.00 °C) and L1 ID15[14] = 27.00 °C. PASS for L2 corrected target mapping on bench firmware 2.15, consistent with earlier Manager compensation experiments. ID15[15] base mapping remains supported by earlier raw captures; current log does not independently show that offset. Regression uses reconstructed payload, not a new raw capture. No change to decoder or scheduling. DHW setpoint and relay transition acceptance still pending. No new writes.
+
+### PR #7 — L1/L2 valve diagnostic preparation
+
+Both CI runs for 25f34f3 passed. Manager earlier motor-type experiments show ID49/50 have one-byte payloads; ID50 varied 0/2/11/20 under motor configuration changes, not sufficient to establish percentage semantics. Extend existing opt-in diagnostic_probe to IDs49 and 50; exact one-byte frame validation, log hex plus decimal, no HA entity or scaling. Tests cover 0,50,100,255 raw and wrong payload length. Isolated bench comparison of electrical manual LCD commands (one circuit at a time) pending. Set probe_interval 30s temporarily; keep loads disconnected. No new firmware gates or writes. 
