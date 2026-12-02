@@ -67,7 +67,7 @@ Enabled by default, configurable via auto_probe (false restores PR #3 polling) a
 
 Sensor sentinel and rejection are distinct from communication errors; when auto_probe is enabled, their intervals are at least 120s and 600s respectively, never faster than the user setting. A rejection is not proof of permanent lack of support. Timeouts use the normal interval. After all currently polled channels have timed out without an intervening valid reply, a later valid/rejected/sensor-error reply schedules a probe and serialized refresh of configured non-disabled channels. The 37-byte fixed buffer is intentionally not a general block scanner. No HA button, no writes, no dynamic entity creation.
 
-## Extended temperature channels (PR #5, bench verification pending)
+## Extended temperature channels (PR #5, ESP32 integration tested)
 
 | YAML option | Decimal ID | Evidence / qualification |
 |---|---:|---|
@@ -75,6 +75,8 @@ Sensor sentinel and rejection are distinct from communication errors; when auto_
 | dhw_circulation_temperature | 25 | Manager T7 perturbation and LCD comparison, independent T8 test pending |
 | l2_supply_temperature | 26 | Manager LCD comparison, provisional |
 | l2_return_temperature | 33 | Input 9 default label, Manager LCD comparison; may be renamed |
+
+All eight channels published finite values to Home Assistant on 2026-12-02, with the four new values matching earlier Manager observations. The periodic probe and routing diagnostics also passed. This does not independently establish every routing field or firmware variant.
 
 All use two-byte signed big-endian /100 and the existing 865A sentinel rule, as in Manager monitoring.py. Existing four slot indices and options are unchanged; omit any unwanted channel. No new routing-based suppression is inferred. ID17 selected routing offsets are logged at DEBUG for bench comparison; no identity bytes are logged. T6/ID27 is deliberately excluded because it can represent room temperature, free measurement, wind or pressure. IDs for T10/T11 and any other added fields require new evidence. PR #4's configuration-disable/re-enable, fault backoff and link-recovery acceptance remain pending.
 
