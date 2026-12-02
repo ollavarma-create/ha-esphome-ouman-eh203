@@ -20,4 +20,4 @@ Leave RS232-side VCC unconnected. The module provides level conversion, not galv
 
 A 10 kΩ pull-up on the MAX3232 transmitter TTL input is a proposed, untested mitigation for floating GPIO during reset; it does not establish safety or solve ground potential problems. Consider a suitably rated isolated interface for permanent installations.
 
-ESP8266 example uses UART0, shares boot/programming signals with the USB serial bridge and is NOT hardware validated. Keep Ouman disconnected during programming and boot testing. Do not deploy until safe idle and startup behavior have been verified; alternative pins or isolated hardware may be needed.
+ESP8266 example uses software UART TX GPIO4 and RX GPIO5 (NodeMCU D2 and D1 respectively), leaving UART0 for USB logging/programming. This is experimental and NOT hardware validated. Verify the actual board pinout, program with Ouman disconnected, measure idle and run loopback before connecting. Reset-time idle and long-term reliability remain unverified. Do not deploy until safe startup and installation have been verified.

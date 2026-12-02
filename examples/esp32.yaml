@@ -35,5 +35,12 @@ uart:
 sensor:
   - platform: ouman_eh203
     uart_id: ouman_uart
-    name: Outdoor temperature
     update_interval: 15s
+    outdoor_temperature:
+      name: Outdoor temperature
+    l1_supply_temperature:
+      name: L1 supply temperature
+    l1_room_temperature:
+      name: L1 room temperature
+    dhw_supply_temperature:
+      name: DHW supply temperature

@@ -28,3 +28,7 @@ PR #1 implementation compiled successfully with ESPHome 2026.11.2 (ESP-IDF, ESP3
 - 12:32: EH-203 powered on; Home Assistant recovered to -4.10 °C without an ESP32 restart, per operator acceptance test.
 
 Result: initial ESP32 read-only sensor, end-to-end integration, loss of controller communication and automatic recovery all passed. Exact recovery latency and OTA installation method were not recorded. ESP8266, extended polling, reset-time electrical behavior and permanent installation safety remain unverified. No change to component source was made for this documentation checkpoint.
+
+## PR #2 — shared polling engine
+
+PR #1 merged. PR #2 expands to four optional temperatures (IDs 18 outdoor, 20 L1 supply, 21 L1 room, 24 DHW supply) from the Manager's confirmed evidence. Uses one fixed-buffer UART reader, one in-flight request, a 150 ms quiet guard, and per-sensor failure publication. ESP32/ESP8266 share read_byte(); ESP8266 example switches to experimental software UART GPIO4/5 to avoid ROM logs on UART0. No hardware validation for this change yet.

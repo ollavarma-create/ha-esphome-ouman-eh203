@@ -5,9 +5,8 @@ esphome:
 esp8266:
   board: nodemcuv2
 
-# UART0 is reserved for Ouman; disable serial logging.
+# Experimental software UART on GPIO4/5; USB UART remains for logging.
 logger:
-  baud_rate: 0
 api:
   encryption:
     key: !secret ouman_api_key
@@ -23,8 +22,8 @@ external_components:
     components: [ouman_eh203]
 uart:
   id: ouman_uart
-  tx_pin: GPIO1
-  rx_pin: GPIO3
+  tx_pin: GPIO4
+  rx_pin: GPIO5
   baud_rate: 4800
   data_bits: 8
   parity: NONE
@@ -32,5 +31,12 @@ uart:
 sensor:
   - platform: ouman_eh203
     uart_id: ouman_uart
-    name: Outdoor temperature
     update_interval: 15s
+    outdoor_temperature:
+      name: Outdoor temperature
+    l1_supply_temperature:
+      name: L1 supply temperature
+    l1_room_temperature:
+      name: L1 room temperature
+    dhw_supply_temperature:
+      name: DHW supply temperature

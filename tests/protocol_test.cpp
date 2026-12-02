@@ -4,14 +4,14 @@
 #include <initializer_list>
 using namespace esphome::ouman_eh203;
 
-static Result feed(OutdoorParser &p, std::initializer_list<uint8_t> bytes, float &v) {
+static Result feed(TemperatureParser &p, std::initializer_list<uint8_t> bytes, float &v) {
   Result result = Result::NONE;
   for (auto b : bytes) result = p.feed(b, v);
   return result;
 }
 
 int main() {
-  OutdoorParser p;
+  TemperatureParser p;
   float v = 999;
   // All 14 captures, represented by 9 distinct headers.
   for (uint8_t h : {0x0a,0x12,0x1a,0x22,0x2a,0x32,0x3a,0x2e,0x06}) {
@@ -32,4 +32,21 @@ int main() {
   assert(feed(p,{0x02,0x02},v)==Result::NONE);
   p.reset();
   assert(feed(p,{0x02,0x02,0x04,0,0x12,0xfe,0x66,0x7c},v)==Result::VALID);
+  // Other supported IDs and cross-transaction response rejection.
+  for (auto id : TEMPERATURE_IDS) {
+    uint8_t request[6]{};
+    assert(make_read_request(id, request));
+    assert(request[0] == 2 && request[1] == 0x81 && request[2] == 2);
+    assert(request[3] == 0 && request[4] == id && request[5] == uint8_t(0x83 + id));
+    p.begin(id);
+    assert(feed(p,{2,6,4,0,id,0x09,0xc4,uint8_t(6+4+id+9+0xc4)},v)==Result::VALID);
+    assert(std::fabs(v-25.0f)<0.001f);
+    assert(feed(p,{2,6,4,0,id,0x86,0x5a,uint8_t(6+4+id+0x86+0x5a)},v)==Result::SENSOR_ERROR);
+    assert(feed(p,{2,6,4,0,0x12,0xfe,0x66,0x80},v)==(id==18?Result::VALID:Result::INVALID));
+  }
+  uint8_t bad_request[6]{};
+  assert(!make_read_request(13, bad_request));
+  assert(!make_read_request(255, bad_request));
+  p.begin(20);
+  assert(feed(p,{2,1,2,0,0xff,2},v)==Result::REJECTED);
 }
