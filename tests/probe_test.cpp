@@ -66,6 +66,13 @@ int main() {
   link.timeout(0, 0x0f); assert(!link.reply());
   link.timeout(0, 0x0b); link.timeout(1, 0x0b); link.timeout(3, 0x0b);
   assert(link.reply()); assert(!link.reply());
+  // Full eight-channel outage must include upper slots; omitted channels do not count.
+  for (size_t i = 0; i < 7; ++i) link.timeout(i, 0xff);
+  assert(!link.reply());
+  for (size_t i = 0; i < 8; ++i) link.timeout(i, 0xff);
+  assert(link.reply());
+  link.timeout(7, 0x80);
+  assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);
   scheduler.set_interval(2,120000);

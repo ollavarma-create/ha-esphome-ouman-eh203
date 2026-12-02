@@ -34,10 +34,10 @@ uint8_t OumanComponent::current_id_() const {
   return TEMPERATURE_IDS[slot_];
 }
 
-uint8_t OumanComponent::active_mask_() const {
-  uint8_t mask = 0;
+uint16_t OumanComponent::active_mask_() const {
+  uint16_t mask = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i)
-    if (scheduler_.interval(i) != 0) mask |= uint8_t(1u << i);
+    if (scheduler_.interval(i) != 0) mask |= uint16_t(1u << i);
   return mask;
 }
 
@@ -76,6 +76,13 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
     return;
   }
   const bool routing_ok = result == Result::VALID;
+  if (routing_ok) {
+    // Selected measurement-routing bytes for bench comparison, not identity/serial data.
+    const uint8_t *d = parser_.data();
+    ESP_LOGD(TAG, "Probe: ID17 routing offsets 3/7/8/9/10/11/12/15/16/19 = %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
+             unsigned(d[3]), unsigned(d[7]), unsigned(d[8]), unsigned(d[9]), unsigned(d[10]),
+             unsigned(d[11]), unsigned(d[12]), unsigned(d[15]), unsigned(d[16]), unsigned(d[19]));
+  }
   const RoomRouting routing = routing_ok && identity_ok_
       ? room_routing(firmware_, parser_.data()) : RoomRouting::UNKNOWN;
   if (sensors_[ROOM_SLOT] != nullptr) {

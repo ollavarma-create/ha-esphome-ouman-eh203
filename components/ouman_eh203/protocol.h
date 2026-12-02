@@ -5,8 +5,9 @@
 namespace esphome {
 namespace ouman_eh203 {
 
-static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24};
+static constexpr uint8_t TEMPERATURE_IDS[] = {18, 20, 21, 24, 23, 25, 26, 33};
 static constexpr size_t SENSOR_COUNT = sizeof(TEMPERATURE_IDS) / sizeof(TEMPERATURE_IDS[0]);
+static_assert(SENSOR_COUNT <= 16, "Link tracking mask capacity exceeded");
 
 // No arbitrary IDs or writes exposed.
 inline bool make_read_request(uint8_t id, uint8_t (&frame)[6]) {

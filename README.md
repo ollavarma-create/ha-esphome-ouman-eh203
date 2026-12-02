@@ -1,6 +1,6 @@
 # Ouman EH-203 for ESPHome / Home Assistant
 
-Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Four optional temperature sensors (IDs 18, 20, 21, 24), queried sequentially at configurable per-sensor intervals by one UART owner. No controller settings or operating modes can be written by this component.
+Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Eight optional temperature sensors (IDs 18, 20, 21, 24, 23, 25, 26, 33), queried sequentially at configurable per-sensor intervals by one UART owner. No controller settings or operating modes can be written by this component.
 
 The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
@@ -43,9 +43,21 @@ sensor:
     dhw_supply_temperature:
       name: DHW supply temperature
       update_interval: 10s
+    l1_return_temperature:
+      name: L1 return temperature
+      update_interval: 30s
+    dhw_circulation_temperature:
+      name: DHW circulation temperature
+      update_interval: 30s
+    l2_supply_temperature:
+      name: L2 supply temperature
+      update_interval: 15s
+    l2_return_temperature:
+      name: L2 return temperature
+      update_interval: 30s
 ```
 
-Use the PR #4 branch during testing; main supports automatic probing after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Use the PR #5 branch during expanded testing; main supports these options after PR #5 merges. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
@@ -54,6 +66,19 @@ A valid reply is checked for length, checksum, parameter ID and known disconnect
 Enabled by default, configurable via auto_probe (false restores PR #3 polling) and probe_interval (30s–24h, default 24h). Read only IDs 1 and 17 before ordinary startup polling, periodically, and after a confirmed all-polled-channel outage recovers. Failed identity/routing reads fall back to measurement polling and retry the probe after at most 60s (no immediate retries). Firmware decoding follows the Manager's ID1 model and version fields. Only firmware 2.15 with ID17 data offset 3 equal to 0C suppresses L1 room polling; 02 indicates configured. Unknown firmware, routing values or failed probe do not suppress the channel. Disabled entities remain registered in HA, publish NaN and are reconsidered at the next probe. If all channels are disabled, the periodic probe is the only link check.
 
 Sensor sentinel and rejection are distinct from communication errors; when auto_probe is enabled, their intervals are at least 120s and 600s respectively, never faster than the user setting. A rejection is not proof of permanent lack of support. Timeouts use the normal interval. After all currently polled channels have timed out without an intervening valid reply, a later valid/rejected/sensor-error reply schedules a probe and serialized refresh of configured non-disabled channels. The 37-byte fixed buffer is intentionally not a general block scanner. No HA button, no writes, no dynamic entity creation.
+
+## Extended temperature channels (PR #5, ESP32 integration tested)
+
+| YAML option | Decimal ID | Evidence / qualification |
+|---|---:|---|
+| l1_return_temperature | 23 | Manager LCD comparison, provisional |
+| dhw_circulation_temperature | 25 | Manager T7 perturbation and LCD comparison, independent T8 test pending |
+| l2_supply_temperature | 26 | Manager LCD comparison, provisional |
+| l2_return_temperature | 33 | Input 9 default label, Manager LCD comparison; may be renamed |
+
+All eight channels published finite values to Home Assistant on 2026-12-02, with the four new values matching earlier Manager observations. The periodic probe and routing diagnostics also passed. This does not independently establish every routing field or firmware variant.
+
+All use two-byte signed big-endian /100 and the existing 865A sentinel rule, as in Manager monitoring.py. Existing four slot indices and options are unchanged; omit any unwanted channel. No new routing-based suppression is inferred. ID17 selected routing offsets are logged at DEBUG for bench comparison; no identity bytes are logged. T6/ID27 is deliberately excluded because it can represent room temperature, free measurement, wind or pressure. IDs for T10/T11 and any other added fields require new evidence. PR #4's configuration-disable/re-enable, fault backoff and link-recovery acceptance remain pending.
 
 ## Hardware
 
