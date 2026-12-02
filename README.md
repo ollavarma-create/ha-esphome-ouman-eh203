@@ -6,7 +6,7 @@ The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature comp
 
 ## Test on an existing ESPHome device
 
-PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component is awaiting compile and physical acceptance.
+PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component passed ESP32 compilation, Home Assistant publication of all four measurements, controller power-loss recovery and isolation of a disconnected room sensor on 2026-12-02. ESP8266 remains untested.
 
 Keep the existing device name, Wi-Fi, API and OTA credentials when updating an already registered node. Remove the earlier UART dummy receiver and periodic uart.write action. Keep the UART exclusively for this component.
 
