@@ -34,6 +34,9 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema({
         cv.GenerateID(): cv.declare_id(OumanComponent),
         cv.Optional(CONF_UPDATE_INTERVAL, default="15s"): POLL_INTERVAL,
+        cv.Optional("auto_probe", default=True): cv.boolean,
+        cv.Optional("probe_interval", default="24h"): cv.All(
+            POLL_INTERVAL, cv.Range(min=cv.TimePeriod(seconds=30))),
         **{cv.Optional(key): temperature_schema() for key in SENSORS},
     })
     .extend(cv.COMPONENT_SCHEMA)
@@ -55,6 +58,7 @@ async def to_code(config):
     component_config.pop(CONF_UPDATE_INTERVAL, None)
     await cg.register_component(var, component_config)
     await uart.register_uart_device(var, config)
+    cg.add(var.set_probe_options(config["auto_probe"], config["probe_interval"].total_milliseconds))
     for index, key in enumerate(SENSORS):
         if key in config:
             sens = await sensor.new_sensor(config[key])

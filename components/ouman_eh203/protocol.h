@@ -10,7 +10,7 @@ static constexpr size_t SENSOR_COUNT = sizeof(TEMPERATURE_IDS) / sizeof(TEMPERAT
 
 // No arbitrary IDs or writes exposed.
 inline bool make_read_request(uint8_t id, uint8_t (&frame)[6]) {
-  bool allowed = false;
+  bool allowed = id == 1 || id == 17;
   for (auto known : TEMPERATURE_IDS) if (known == id) allowed = true;
   if (!allowed) return false;
   frame[0] = 0x02;
@@ -28,11 +28,13 @@ class TemperatureParser {
  public:
   void reset() { size_ = 0; }
   void begin(uint8_t id) { reset(); id_ = id; }
+  const uint8_t *data() const { return frame_ + 5; }
   Result feed(uint8_t byte, float &temperature) {
     if (size_ == 0 && byte != 0x02) return Result::NONE;
     frame_[size_++] = byte;
     if (size_ < 3) return Result::NONE;
-    if (frame_[2] != 2 && frame_[2] != 4) {
+    const uint8_t expected = (id_ == 1 || id_ == 17) ? 33 : 4;
+    if (frame_[2] != 2 && frame_[2] != expected) {
       reset();
       if (byte == 0x02) frame_[size_++] = byte;
       return Result::INVALID;
@@ -44,7 +46,8 @@ class TemperatureParser {
     for (size_t i = 1; i < total - 1; ++i) sum += frame_[i];
     if (sum != frame_[total - 1] || frame_[3] != 0) return Result::INVALID;
     if (total == 6 && frame_[4] == 0xff) return Result::REJECTED;
-    if (total != 8 || frame_[4] != id_) return Result::INVALID;
+    if (total != size_t(expected + 4) || frame_[4] != id_) return Result::INVALID;
+    if (id_ == 1 || id_ == 17) return Result::VALID;
     const uint16_t raw = (uint16_t(frame_[5]) << 8) | frame_[6];
     if (raw == 0x865a) return Result::SENSOR_ERROR;
     const int32_t signed_raw = raw >= 0x8000 ? int32_t(raw) - 65536 : raw;
@@ -53,7 +56,7 @@ class TemperatureParser {
   }
 
  private:
-  uint8_t frame_[8]{};
+  uint8_t frame_[37]{};
   size_t size_{0};
   uint8_t id_{18};
 };

@@ -1,0 +1,68 @@
+#pragma once
+#include "protocol.h"
+
+namespace esphome {
+namespace ouman_eh203 {
+
+enum class ChannelState : uint8_t { UNKNOWN, ACTIVE, DISABLED, SENSOR_FAULT, REJECTED, COMM_ERROR };
+enum class RoomRouting : uint8_t { UNKNOWN, ENABLED, DISABLED };
+
+// Only the bench firmware 2.15 routing observation authorizes suppression.
+// The ID1 decoder matches the Manager's identity decoder.
+inline uint8_t firmware_code(const uint8_t *data) {
+  return data[4] == '2' && data[5] == '0' && data[6] == '3' ? data[8] : 0;
+}
+inline RoomRouting room_routing(uint8_t firmware, const uint8_t *data) {
+  if (firmware != 215) return RoomRouting::UNKNOWN;
+  if (data[3] == 0x0c) return RoomRouting::DISABLED;
+  if (data[3] == 0x02) return RoomRouting::ENABLED;
+  return RoomRouting::UNKNOWN;
+}
+inline uint32_t effective_interval(uint32_t normal, ChannelState state, bool adaptive) {
+  if (!adaptive || normal == 0) return normal;
+  if (state == ChannelState::DISABLED) return 0;
+  uint32_t minimum = 0;
+  if (state == ChannelState::SENSOR_FAULT) minimum = 120000;
+  if (state == ChannelState::REJECTED) minimum = 600000;
+  return normal > minimum ? normal : minimum;
+}
+
+class ProbeSchedule {
+ public:
+  void configure(bool enabled, uint32_t interval) { enabled_ = enabled; interval_ = interval; }
+  bool enabled() const { return enabled_; }
+  uint32_t interval() const { return interval_; }
+  bool due(uint32_t now) const {
+    return enabled_ && (forced_ || !completed_ ||
+      uint32_t(now - last_ms_) >= (success_ || interval_ < 60000 ? interval_ : 60000));
+  }
+  void force() { forced_ = true; }
+  void complete(uint32_t now, bool success) {
+    completed_ = true; forced_ = false; success_ = success; last_ms_ = now;
+  }
+ private:
+  bool enabled_{true}, forced_{false}, completed_{false}, success_{false};
+  uint32_t interval_{86400000}, last_ms_{0};
+};
+
+// A link outage is inferred only after every currently polled channel
+// has timed out since the last valid wire reply; a rejection or sensor
+// sentinel is still evidence of a responding controller.
+class LinkTracker {
+ public:
+  void timeout(size_t slot, uint8_t active_mask) {
+    failed_ |= uint8_t(1u << slot);
+    if (active_mask != 0 && (failed_ & active_mask) == active_mask) offline_ = true;
+  }
+  bool reply() {
+    bool recovered = offline_;
+    failed_ = 0; offline_ = false;
+    return recovered;
+  }
+ private:
+  uint8_t failed_{0};
+  bool offline_{false};
+};
+
+}  // namespace ouman_eh203
+}  // namespace esphome

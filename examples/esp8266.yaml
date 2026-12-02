@@ -32,6 +32,8 @@ sensor:
   - platform: ouman_eh203
     uart_id: ouman_uart
     update_interval: 15s
+    auto_probe: true
+    probe_interval: 24h
     outdoor_temperature:
       name: Outdoor temperature
       update_interval: 60s
