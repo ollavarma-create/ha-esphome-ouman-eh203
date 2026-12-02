@@ -21,6 +21,12 @@ SENSORS = (
     "t6_temperature",
     "t10_temperature",
     "t11_temperature",
+    "l1_target_temperature",
+    "l2_target_temperature_candidate",
+    "dhw_setpoint",
+    "dhw_valve_command",
+    "relay1_command",
+    "relay2_command",
 )
 
 # Bound intervals for predictable traffic and rollover-safe scheduling.
@@ -37,6 +43,19 @@ def temperature_schema():
         state_class=STATE_CLASS_MEASUREMENT,
     ).extend({cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
 
+def measurement_schema(key):
+    if key == "dhw_valve_command":
+        return sensor.sensor_schema(unit_of_measurement="%", accuracy_decimals=0,
+                                    state_class=STATE_CLASS_MEASUREMENT).extend(
+            {cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
+    if key in ("relay1_command", "relay2_command"):
+        # Numeric 0/1 allows NaN on communication failure, unlike false/off.
+        return sensor.sensor_schema(accuracy_decimals=0,
+                                    state_class=STATE_CLASS_MEASUREMENT).extend(
+            {cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
+    return temperature_schema()
+
+
 def validate_probe_options(config):
     if not config["auto_probe"] and ("t6_temperature" in config or config["diagnostic_probe"]):
         raise cv.Invalid("t6_temperature and diagnostic_probe require auto_probe")
@@ -50,7 +69,7 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional("diagnostic_probe", default=False): cv.boolean,
         cv.Optional("probe_interval", default="24h"): cv.All(
             POLL_INTERVAL, cv.Range(min=cv.TimePeriod(seconds=30))),
-        **{cv.Optional(key): temperature_schema() for key in SENSORS},
+        **{cv.Optional(key): measurement_schema(key) for key in SENSORS},
     })
     .extend(cv.COMPONENT_SCHEMA)
     .extend(uart.UART_DEVICE_SCHEMA),

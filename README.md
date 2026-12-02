@@ -63,7 +63,7 @@ sensor:
       update_interval: 30s
 ```
 
-Use the PR #6 branch for conditional T6 and diagnostic testing; main supports these additions after merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Use the PR #7 branch for control-process monitoring before merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
@@ -106,6 +106,42 @@ diagnostic_probe defaults to false. When enabled, each successful probe addition
 The Manager's observed 1.43 read profile and modern 2.15/2.16 profile agree on ID1/17 payload lengths (31 bytes) and ID18–34/41 (2 bytes). Differences elsewhere (58/59, 60–66) do not gate temperature reads. The operator reports earlier ESP8266 code works on a friend's 1.4x controller; this is not physical validation of the current component or T6 routing on legacy firmware.
 
 Recovery with ten active channels was physically tested; all refreshed within 2.808 s of recovery detection with diagnostics disabled. One 59 ms component-operation warning occurred during the batch refresh. The recovery reset log has been consolidated to one DEBUG message to reduce logging overhead; timing improvement is not yet measured.
+
+## Control-process monitoring (PR #7, physical acceptance pending)
+
+Optional YAML entries in the same platform:
+
+```yaml
+    l1_target_temperature:
+      name: L1 calculated target temperature
+      update_interval: 30s
+    l2_target_temperature_candidate:
+      name: L2 calculated target candidate
+      update_interval: 30s
+    dhw_setpoint:
+      name: DHW temperature setpoint
+      update_interval: 60s
+    dhw_valve_command:
+      name: DHW valve command
+      update_interval: 10s
+    relay1_command:
+      name: Relay 1 command
+      update_interval: 15s
+    relay2_command:
+      name: Relay 2 command
+      update_interval: 15s
+```
+
+| Option | Decimal ID / payload | Interpretation |
+|---|---|---|
+| l1_target_temperature | 15[14] | Calculated L1 final target, unsigned °C |
+| l2_target_temperature_candidate | 15[26] | Provisional L2 final target; compare with LCD |
+| dhw_setpoint | 16[1:3] | Configured DHW setpoint, BE /10 °C |
+| dhw_valve_command | 51[0] | Command percent 0–100; not measured position |
+| relay1_command | 45[1] bit 3 | Command state 0/1; not physical feedback |
+| relay2_command | 45[1] bit 4 | Command state 0/1; not physical feedback |
+
+Source: Manager PARAMETER_MAP.md and monitoring.py. Relay entities are numeric (0=off, 1=on) so NaN can represent a missing response instead of false/off. All use the existing single UART owner, independent intervals and error handling; due siblings sharing ID15 or ID45 reuse one validated frame. Link mask expanded to 32 bits. ID15/16 have 31-byte data, ID51 one byte, ID45 two bytes; no larger buffer needed. ID49/50 L1/L2 valve candidates not exposed as confirmed percentages. L2 candidate is opt-in and not validated as a final target. No new firmware gates, writes or alarm interpretation.
 
 ## Hardware
 

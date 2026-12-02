@@ -133,6 +133,12 @@ int main() {
   assert(!link.reply());
   for (size_t i = 0; i < 11; ++i) link.timeout(i, 0x7ff);
   assert(link.reply());
+  // The new upper slot crosses the previous 16-bit mask boundary.
+  for (size_t i = 0; i < 16; ++i) link.timeout(i, 0x1ffffu);
+  assert(!link.reply());
+  for (size_t i = 0; i < 17; ++i) link.timeout(i, 0x1ffffu);
+  assert(link.reply());
+  link.timeout(16, 0x10000u); assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);
   scheduler.set_interval(2,120000);

@@ -44,6 +44,45 @@ int main() {
     assert(feed(p,{2,6,4,0,id,0x86,0x5a,uint8_t(6+4+id+0x86+0x5a)},v)==Result::SENSOR_ERROR);
     assert(feed(p,{2,6,4,0,0x12,0xfe,0x66,0x80},v)==(id==18?Result::VALID:Result::INVALID));
   }
+  // Captured factory-reset payloads and existing Manager decoders.
+  uint8_t request[6]{};
+  uint8_t targets[31]{};
+  targets[14] = 30; targets[26] = 46;
+  uint8_t setpoint[31]{};
+  setpoint[1] = 2; setpoint[2] = 0x44;
+  for (uint8_t id : {15, 16}) {
+    assert(make_read_request(id, request) && request[1] == 0x81);
+    p.begin(id);
+    uint8_t frame[37]{2,6,33,0,id};
+    const uint8_t *d = id == 15 ? targets : setpoint;
+    for (size_t i = 0; i < 31; ++i) frame[5+i] = d[i];
+    for (size_t i = 1; i < 36; ++i) frame[36] += frame[i];
+    Result r = Result::NONE;
+    for (auto b : frame) r = p.feed(b,v);
+    assert(r == Result::VALID);
+    if (id == 15) {
+      assert(decode_control(11,p.data(),v) && v == 30);
+      assert(decode_control(12,p.data(),v) && v == 46);
+    } else {
+      assert(decode_control(13,p.data(),v) && v == 58);
+    }
+    ++frame[36];
+    for (auto b : frame) r = p.feed(b,v);
+    assert(r == Result::INVALID);
+  }
+  p.begin(51);
+  assert(feed(p,{2,6,3,0,51,100,uint8_t(6+3+51+100)},v) == Result::VALID);
+  assert(decode_control(14,p.data(),v) && v == 100);
+  assert(feed(p,{2,6,3,0,51,101,uint8_t(6+3+51+101)},v) == Result::VALID);
+  assert(!decode_control(14,p.data(),v));
+  p.begin(45);
+  assert(feed(p,{2,6,4,0,45,0xfe,0x08,uint8_t(6+4+45+0xfe+8)},v) == Result::VALID);
+  assert(decode_control(15,p.data(),v) && v == 1);
+  assert(decode_control(16,p.data(),v) && v == 0);
+  assert(feed(p,{2,6,4,0,45,0xfe,0x10,uint8_t(6+4+45+0xfe+16)},v) == Result::VALID);
+  assert(decode_control(15,p.data(),v) && v == 0);
+  assert(decode_control(16,p.data(),v) && v == 1);
+  assert(poll_id(11)==15 && poll_id(12)==15 && poll_id(16)==45);
   uint8_t bad_request[6]{};
   assert(!make_read_request(13, bad_request));
   assert(!make_read_request(255, bad_request));
