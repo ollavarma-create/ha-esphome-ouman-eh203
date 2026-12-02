@@ -93,6 +93,17 @@ int main() {
   assert(feed(p,{2,6,4,0,45,0xfe,0x10,uint8_t(6+4+45+0xfe + 16)},v) == Result::VALID);
   assert(decode_control(15,p.data(),v) && v == 0);
   assert(decode_control(16,p.data(),v) && v == 1);
+  for (size_t slot : {L1_VALVE_SLOT, L2_VALVE_SLOT}) {
+    const uint8_t id = poll_id(slot);
+    assert(id == (slot == L1_VALVE_SLOT ? 49 : 50));
+    assert(make_read_request(id, request) && request[1] == 0x81);
+    p.begin(id);
+    for (uint8_t raw : {uint8_t(0), uint8_t(28), uint8_t(36), uint8_t(52), uint8_t(72), uint8_t(74), uint8_t(100), uint8_t(101), uint8_t(255)}) {
+      assert(feed(p,{2,6,3,0,id,raw,uint8_t(6+3+id+raw)},v) == Result::VALID);
+      assert(decode_control(slot,p.data(),v) == (raw <= 100));
+      if (raw <= 100) assert(v == raw);
+    }
+  }
   assert(poll_id(11)==15 && poll_id(12)==15 && poll_id(16)==45);
   uint8_t bad_request[6]{};
   assert(!make_read_request(13, bad_request));

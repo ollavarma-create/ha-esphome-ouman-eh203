@@ -27,14 +27,14 @@ class CodegenTest(unittest.TestCase):
                                       "l2_supply_temperature", "l2_return_temperature", "t6_temperature",
                                       "t10_temperature", "t11_temperature", "l1_target_temperature",
                                       "l2_target_temperature", "dhw_setpoint", "dhw_valve_command",
-                                      "relay1_command", "relay2_command"))
+                                      "relay1_command", "relay2_command", "l1_valve_command", "l2_valve_command"))
         unit = ast.Module(body=[fn], type_ignores=[])
         var = Mock()
         register_component = AsyncMock()
         cg = SimpleNamespace(new_Pvariable=Mock(return_value=var),
                              register_component=register_component, add=Mock())
         uart = SimpleNamespace(register_uart_device=AsyncMock())
-        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6", "t10", "t11", "l1target", "l2target", "setpoint", "valve", "r1", "r2"]))
+        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6", "t10", "t11", "l1target", "l2target", "setpoint", "valve", "r1", "r2", "l1valve", "l2valve"]))
         ns = dict(cg=cg, uart=uart, sensor=sensor, CONF_ID="id",
                   CONF_UPDATE_INTERVAL="update_interval",
                   SENSORS=sensor_keys)
@@ -57,7 +57,9 @@ class CodegenTest(unittest.TestCase):
                   "dhw_setpoint": {"name": "DHW setpoint", "update_interval": custom},
                   "dhw_valve_command": {"name": "DHW valve"},
                   "relay1_command": {"name": "R1"},
-                  "relay2_command": {"name": "R2", "update_interval": custom}}
+                  "relay2_command": {"name": "R2", "update_interval": custom},
+                  "l1_valve_command": {"name": "L1 valve"},
+                  "l2_valve_command": {"name": "L2 valve", "update_interval": custom}}
         asyncio.run(ns["to_code"](config))
         passed_config = register_component.await_args.args[1]
         self.assertNotIn("update_interval", passed_config)
@@ -72,7 +74,7 @@ class CodegenTest(unittest.TestCase):
                           (4, "l1return", 15000), (5, "circulation", 15000),
                           (6, "l2supply", 15000), (7, "l2return", 60000), (8, "t6", 60000), (9, "t10", 15000), (10, "t11", 60000),
                           (11, "l1target", 15000), (12, "l2target", 15000),
-                          (13, "setpoint", 60000), (14, "valve", 15000), (15, "r1", 15000), (16, "r2", 60000)])
+                          (13, "setpoint", 60000), (14, "valve", 15000), (15, "r1", 15000), (16, "r2", 60000), (17, "l1valve", 15000), (18, "l2valve", 60000)])
 
 
 if __name__ == "__main__":

@@ -63,13 +63,13 @@ sensor:
       update_interval: 30s
 ```
 
-Use the PR #7 branch for control-process monitoring before merge. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+Control-process monitoring (PR #7) is merged. Pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. The platform-level update_interval (default 15s) remains the fallback for every configured sensor. Optional nested update_interval overrides it, from 2s to 24h. All configured sensors are due at startup. Intervals are measured from the start of the previous attempt (or a busy-line skip); requests are serialized with at least 150 ms quiet time. Under load deadlines can slip; missed polls are not replayed. A round-robin scan of due sensors avoids starvation. A failure only invalidates the corresponding sensor. Arbitrarily late same-ID replies cannot be distinguished by this protocol. Header flags are not interpreted. The parser accepts expected 6/8-byte temperature replies and 37-byte identity/routing replies. Both platforms use UARTDevice::read_byte() and a fixed-size buffer.
 
 ## Automatic probe (ESP32 recovery tested)
 
-Enabled by default, configurable via auto_probe (false restores PR #3 polling) and probe_interval (30s–24h, default 24h). Read only IDs 1 and 17 before ordinary startup polling, periodically, and after a confirmed all-polled-channel outage recovers. Failed identity/routing reads fall back to measurement polling and retry the probe after at most 60s (no immediate retries). Firmware decoding follows the Manager's ID1 model and version fields. A valid EH-203 identity and validated 31-byte ID17 payload with data offset 3 equal to 0C suppress L1 room polling; 02 indicates configured. Firmware version is diagnostic rather than an allowlist. Routing semantics are bench-tested on 2.15 and provisional on other versions (warning logged). Unrecognized identity, routing values or failed probe do not suppress the channel. Disabled entities remain registered in HA, publish NaN and are reconsidered at the next probe. If all channels are disabled, the periodic probe is the only link check.
+Enabled by default, configurable via auto_probe (false restores PR #3 polling) and probe_interval (30s–24h, default 24h). Read IDs 1 and 17, plus ID12/14 only for configured L1/L2 valve entities, before ordinary startup polling, periodically, and after a confirmed all-polled-channel outage recovers. Failed identity/routing reads fall back to measurement polling and retry the probe after at most 60s (no immediate retries). Firmware decoding follows the Manager's ID1 model and version fields. A valid EH-203 identity and validated 31-byte ID17 payload with data offset 3 equal to 0C suppress L1 room polling; 02 indicates configured. Firmware version is diagnostic rather than an allowlist. Routing semantics are bench-tested on 2.15 and provisional on other versions (warning logged). Unrecognized identity, routing values or failed probe do not suppress the channel. Disabled entities remain registered in HA, publish NaN and are reconsidered at the next probe. If all channels are disabled, the periodic probe is the only link check.
 
 Sensor sentinel and rejection are distinct from communication errors; when auto_probe is enabled, their intervals are at least 120s and 600s respectively, never faster than the user setting. A rejection is not proof of permanent lack of support. Timeouts use the normal interval. After all currently polled channels have timed out without an intervening valid reply, a later valid/rejected/sensor-error reply schedules a probe and serialized refresh of configured non-disabled channels. The 37-byte fixed buffer is intentionally not a general block scanner. No HA button, no writes, no dynamic entity creation.
 
@@ -142,6 +142,23 @@ Optional YAML entries in the same platform:
 | relay2_command | 45[1] bit 4 | Command state 0/1; not physical feedback |
 
 Source: Manager PARAMETER_MAP.md and monitoring.py. Relay entities are numeric (0=off, 1=on) so NaN can represent a missing response instead of false/off. All use the existing single UART owner, independent intervals and error handling; due siblings sharing ID15 or ID45 reuse one validated frame. Link mask expanded to 32 bits. ID15/16 have 31-byte data, ID51 one byte, ID45 two bytes; no larger buffer needed. ID49/50 L1/L2 valve candidates not exposed as confirmed percentages. Enable diagnostic_probe and set probe_interval: 30s for isolated bench LCD comparisons at several electrical-manual command settings. Hold each setting until the next complete probe; change one circuit at a time and restore original settings afterward. Raw command values are not physical position feedback. L2 target is opt-in. Baseline LCD curve value matched 46 °C; after +5 °C parallel shift the operator reported LCD “Yhteisvaikutus” 51 °C and ESPHome published 51 °C. Final corrected-target mapping is bench-confirmed on 2.15. Earlier test YAML key l2_target_temperature_candidate is replaced by l2_target_temperature before merge. No new firmware gates, writes or alarm interpretation.
+
+## Adaptive L1/L2 valve commands (PR #8, ESP32 integration tested)
+
+Optional entities; no actuator type setting in YAML:
+
+```yaml
+    auto_probe: true
+    probe_interval: 30s
+    l1_valve_command:
+      name: L1 valve command
+      update_interval: 15s
+    l2_valve_command:
+      name: L2 valve command
+      update_interval: 15s
+```
+
+With a valid EH-203 identity, the probe reads ID12[21] for L1 and ID14[17] for L2 (31-byte validated payloads). Codes 1 (0–10 V) and 2 (2–10 V) permit ID49/50 U8 0–100 command percentages; code 0 (three-state), unknown code or unavailable configuration suspends percentage polling and publishes NaN. Only configured valve entities add these reads. Each active sample is bracketed by matching configuration reads; failed reads, a changed type or values above 100 invalidate the sample. This is not an atomic snapshot. A disabled valve is reconsidered at the next probe (default 24h; use shorter interval during bench tests); failed configuration probes retry within 60s. Active channels detect configuration changes at their next sample. Diagnostics, if explicitly enabled, still log raw ID49/50 regardless of type; disable after testing. No physical position or voltage feedback and no writes. Semantics tested on EH-203 2.15, other firmware provisional. L1 0–10 V and L1 three-state direct tests and L2 0–10 V intermediate comparison remain pending. ESP32/Home Assistant acceptance confirmed independent voltage-mode activation and three-state suppression (Unknown/Unknown → 0%/100% → 0%/Unknown → Unknown/Unknown). Repeat power-cycle testing waived by operator; PR #8-specific outage recovery and ESP8266 remain untested.
 
 ## Hardware
 

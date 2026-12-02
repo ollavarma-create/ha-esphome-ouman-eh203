@@ -43,10 +43,16 @@ class OumanComponent : public Component, public uart::UARTDevice {
   T6Route t6_before_{T6Route::UNKNOWN};
   Result t6_result_{Result::NONE};
   float t6_value_{0};
+  enum class ValvePhase : uint8_t { PRE, VALUE, POST };
+  ValvePhase valve_phase_{ValvePhase::PRE};
+  ValveType valve_before_{ValveType::UNKNOWN};
+  float valve_value_{0};
   static constexpr size_t IDLE = SENSOR_COUNT;
   static constexpr size_t IDENTITY = SENSOR_COUNT + 1;
   static constexpr size_t ROUTING = SENSOR_COUNT + 2;
   static constexpr size_t DIAGNOSTIC = SENSOR_COUNT + 3;
+  static constexpr size_t L1_TYPE = SENSOR_COUNT + 4;
+  static constexpr size_t L2_TYPE = SENSOR_COUNT + 5;
   size_t slot_{IDLE};
   uint32_t started_ms_{0};
   uint32_t waiting_since_{0};
@@ -64,6 +70,9 @@ class OumanComponent : public Component, public uart::UARTDevice {
   void apply_t6_route_(T6Route route);
   bool advance_t6_(Result &result, float &value, uint32_t now);
   void observe_reply_();
+  void continue_probe_(uint32_t now);
+  void apply_valve_type_(size_t slot, ValveType type);
+  bool advance_valve_(Result &result, float &value, uint32_t now);
 };
 
 }  // namespace ouman_eh203

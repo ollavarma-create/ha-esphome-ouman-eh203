@@ -27,6 +27,8 @@ SENSORS = (
     "dhw_valve_command",
     "relay1_command",
     "relay2_command",
+    "l1_valve_command",
+    "l2_valve_command",
 )
 
 # Bound intervals for predictable traffic and rollover-safe scheduling.
@@ -44,7 +46,7 @@ def temperature_schema():
     ).extend({cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
 
 def measurement_schema(key):
-    if key == "dhw_valve_command":
+    if key in ("dhw_valve_command", "l1_valve_command", "l2_valve_command"):
         return sensor.sensor_schema(unit_of_measurement="%", accuracy_decimals=0,
                                     state_class=STATE_CLASS_MEASUREMENT).extend(
             {cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
@@ -57,8 +59,9 @@ def measurement_schema(key):
 
 
 def validate_probe_options(config):
-    if not config["auto_probe"] and ("t6_temperature" in config or config["diagnostic_probe"]):
-        raise cv.Invalid("t6_temperature and diagnostic_probe require auto_probe")
+    if not config["auto_probe"] and (config["diagnostic_probe"] or any(
+            key in config for key in ("t6_temperature", "l1_valve_command", "l2_valve_command"))):
+        raise cv.Invalid("t6_temperature, L1/L2 valve commands and diagnostic_probe require auto_probe")
     return config
 
 CONFIG_SCHEMA = cv.All(

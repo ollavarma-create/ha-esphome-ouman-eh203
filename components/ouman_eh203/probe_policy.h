@@ -35,6 +35,23 @@ inline T6Route t6_route(uint8_t firmware, const uint8_t *data) {
 inline bool t6_is_temperature(T6Route route) {
   return route == T6Route::L2_ROOM || route == T6Route::FREE_TEMPERATURE;
 }
+enum class ValveType : uint8_t { UNKNOWN, THREE_STATE, VOLTAGE_0_10, VOLTAGE_2_10 };
+inline ValveType valve_type(uint8_t firmware, size_t slot, const uint8_t *data) {
+  if (firmware == 0 || !valve_slot(slot)) return ValveType::UNKNOWN;
+  const uint8_t raw = data[slot == L1_VALVE_SLOT ? 21 : 17];
+  switch (raw) {
+    case 0: return ValveType::THREE_STATE;
+    case 1: return ValveType::VOLTAGE_0_10;
+    case 2: return ValveType::VOLTAGE_2_10;
+    default: return ValveType::UNKNOWN;
+  }
+}
+inline bool voltage_mode(ValveType type) {
+  return type == ValveType::VOLTAGE_0_10 || type == ValveType::VOLTAGE_2_10;
+}
+inline bool matching_voltage_modes(ValveType before, ValveType after) {
+  return voltage_mode(before) && before == after;
+}
 inline uint32_t effective_interval(uint32_t normal, ChannelState state, bool adaptive) {
   if (!adaptive || normal == 0) return normal;
   if (state == ChannelState::DISABLED) return 0;
