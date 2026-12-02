@@ -40,3 +40,21 @@ ESPHome 2026.11.2 / ESP-IDF build installed; all four entities displayed in Home
 Power-loss and sensor-fault test: 12:44:59.409–12:45:04.418 all four IDs timed out; each published NaN. At 12:45:13, IDs 18, 20 and 24 recovered; ID 21 reported Sensor disconnected and published NaN. The same three valid values and isolated room sensor fault repeated at 12:45:28. Home Assistant showed the room sensor as Unknown and the other three values normally. This demonstrates per-channel failure handling and automatic recovery from loss of controller communication. Room sensor restoration has not yet been observed in the supplied logs.
 
 Next: independently configurable measurement intervals, followed by conservative startup/configuration probe (distinguish disabled, unsupported, sensor fault and communication error). Keep fixed-size buffers and a single UART owner. ESP8266 hardware validation remains pending.
+
+## PR #3 — independent measurement intervals
+
+PR #2 merged. Each configured temperature now has an independent interval, inheriting the existing platform-level 15 s default unless overridden. Bounds 2 s–24 h, initial poll for every configured slot, round-robin selection of due slots, no catch-up bursts, unsigned millis() subtraction across rollover. Fixed-size scheduler storage, existing parser, timeout and one UART owner retained. Example intervals: outdoor 60 s, L1 supply 15 s, L1 room 60 s, DHW 10 s. Added host scheduler tests; physical acceptance pending. Startup/configuration probing intentionally deferred to PR #4.
+
+### PR #3 — ESPHome code-generation correction
+
+First ESPHome 2026.11.2 build generated set_update_interval(15000) for OumanComponent, which now derives from Component instead of PollingComponent. The shared YAML update_interval is a scheduler fallback, not an ESPHome PollingComponent setting. Preserve the original config and remove that key only from the copy passed to cg.register_component. Nested sensor intervals and UART registration remain unchanged. Added a Python regression test exercising to_code with lightweight API doubles. Real ESPHome rebuild remains pending.
+
+### PR #3 — ESP32 physical acceptance, 2026-12-02
+
+Corrected commit 29fd43c compiled and ran on ESPHome 2026.11.2 / ESP-IDF. Both post-fix Actions runs passed (protocol, scheduler and code-generation regression). The room sensor resistor was restored; ID 21 again published 25.00 °C at 12:52:24.532. The Device Builder API client disconnected without interrupting measurements.
+
+Independent 10/15/60 s intervals confirmed by timestamped logs. Outdoor publications at 12:52:24.002, 12:53:24.008 and 12:54:24.013; room at 12:52:24.532, 12:53:24.559 and 12:54:24.577. Simultaneously due measurements completed serially, without observed UART errors in normal operation.
+
+Controller power-loss regression: all four IDs timed out and published NaN by 12:56:30.526. After controller power returned, valid publications recovered independently: ID 24 at 12:56:39.052 (25.10 °C), ID 20 at 12:56:40.718 (41.30 °C), ID 18 at 12:57:24.059 (-4.10 °C), ID 21 at 12:57:27.384 (25.00 °C). Fast intervals continued normally through 12:58:10.755. Exact power-switch times not recorded. No ESP32 reboot reported. PASS for the agreed ESP32 bench acceptance; ESP8266 and permanent installation remain unverified.
+
+Operator preference: retain short intervals during testing, consider 60 s or slower for routine monitoring in production. No default changes in this checkpoint. Future probe should distinguish a real configuration disable from a sensor fault or temporary loss of communication; consider a serialized refresh of configured channels after confirmed connection recovery. No code change in this acceptance commit.

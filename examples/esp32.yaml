@@ -38,9 +38,13 @@ sensor:
     update_interval: 15s
     outdoor_temperature:
       name: Outdoor temperature
+      update_interval: 60s
     l1_supply_temperature:
       name: L1 supply temperature
+      update_interval: 15s
     l1_room_temperature:
       name: L1 room temperature
+      update_interval: 60s
     dhw_supply_temperature:
       name: DHW supply temperature
+      update_interval: 10s

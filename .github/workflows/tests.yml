@@ -10,3 +10,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/protocol_test.cpp -o /tmp/ouman-test && /tmp/ouman-test
+      - run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/scheduler_test.cpp -o /tmp/ouman-scheduler-test && /tmp/ouman-scheduler-test
+      - run: python3 tests/test_codegen.py

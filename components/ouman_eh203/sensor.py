@@ -1,12 +1,12 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor, uart
-from esphome.const import CONF_ID, DEVICE_CLASS_TEMPERATURE, STATE_CLASS_MEASUREMENT, UNIT_CELSIUS
+from esphome.const import CONF_ID, CONF_UPDATE_INTERVAL, DEVICE_CLASS_TEMPERATURE, STATE_CLASS_MEASUREMENT, UNIT_CELSIUS
 
 DEPENDENCIES = ["uart"]
 
 ns = cg.esphome_ns.namespace("ouman_eh203")
-OumanComponent = ns.class_("OumanComponent", cg.PollingComponent, uart.UARTDevice)
+OumanComponent = ns.class_("OumanComponent", cg.Component, uart.UARTDevice)
 
 # Keep the order identical to the C++ slot table.
 SENSORS = (
@@ -16,20 +16,27 @@ SENSORS = (
     "dhw_supply_temperature",
 )
 
+# Bound intervals for predictable traffic and rollover-safe scheduling.
+POLL_INTERVAL = cv.All(
+    cv.positive_time_period_milliseconds,
+    cv.Range(min=cv.TimePeriod(seconds=2), max=cv.TimePeriod(hours=24)),
+)
+
 def temperature_schema():
     return sensor.sensor_schema(
         unit_of_measurement=UNIT_CELSIUS,
         accuracy_decimals=2,
         device_class=DEVICE_CLASS_TEMPERATURE,
         state_class=STATE_CLASS_MEASUREMENT,
-    )
+    ).extend({cv.Optional(CONF_UPDATE_INTERVAL): POLL_INTERVAL})
 
 CONFIG_SCHEMA = cv.All(
     cv.Schema({
         cv.GenerateID(): cv.declare_id(OumanComponent),
+        cv.Optional(CONF_UPDATE_INTERVAL, default="15s"): POLL_INTERVAL,
         **{cv.Optional(key): temperature_schema() for key in SENSORS},
     })
-    .extend(cv.polling_component_schema("15s"))
+    .extend(cv.COMPONENT_SCHEMA)
     .extend(uart.UART_DEVICE_SCHEMA),
     cv.has_at_least_one_key(*SENSORS),
 )
@@ -41,9 +48,15 @@ FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
 
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    # register_component treats update_interval as PollingComponent's setter.
+    # Our Component owns its scheduler; preserve YAML compatibility without
+    # forwarding that reserved key to ESPHome's component registration.
+    component_config = config.copy()
+    component_config.pop(CONF_UPDATE_INTERVAL, None)
+    await cg.register_component(var, component_config)
     await uart.register_uart_device(var, config)
     for index, key in enumerate(SENSORS):
         if key in config:
             sens = await sensor.new_sensor(config[key])
-            cg.add(var.set_temperature_sensor(index, sens))
+            interval = config[key].get(CONF_UPDATE_INTERVAL, config[CONF_UPDATE_INTERVAL])
+            cg.add(var.set_temperature_sensor(index, sens, interval.total_milliseconds))

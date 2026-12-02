@@ -11,35 +11,30 @@ static constexpr uint32_t RESPONSE_TIMEOUT_MS = 1500;
 static constexpr uint32_t QUIET_MS = 150;
 
 void OumanComponent::dump_config() {
-  ESP_LOGCONFIG(TAG, "Ouman EH-203 read-only temperatures");
+  ESP_LOGCONFIG(TAG, "Ouman EH-203 read-only temperatures (independent intervals)");
   for (size_t i = 0; i < SENSOR_COUNT; ++i) {
     if (sensors_[i] != nullptr) {
-      ESP_LOGCONFIG(TAG, "  Parameter ID %u", static_cast<unsigned>(TEMPERATURE_IDS[i]));
+      ESP_LOGCONFIG(TAG, "  Parameter ID %u, interval %lu ms", static_cast<unsigned>(TEMPERATURE_IDS[i]),
+                    static_cast<unsigned long>(scheduler_.interval(i)));
       LOG_SENSOR("    ", "Temperature", sensors_[i]);
     }
   }
-  LOG_UPDATE_INTERVAL(this);
 }
 
-void OumanComponent::next_(uint32_t now) {
-  while (slot_ < SENSOR_COUNT && sensors_[slot_] == nullptr) ++slot_;
-  waiting_since_ = now;
-  pending_ = false;
-  parser_.reset();
+void OumanComponent::setup() {
+  last_rx_ms_ = last_finished_ms_ = millis();
 }
 
 void OumanComponent::finish_(float value, const char *reason) {
   if (reason != nullptr)
     ESP_LOGW(TAG, "ID %u: %s", static_cast<unsigned>(TEMPERATURE_IDS[slot_]), reason);
   sensors_[slot_]->publish_state(value);
-  ++slot_;
-  next_(millis());
-}
-
-void OumanComponent::update() {
-  if (slot_ < SENSOR_COUNT) return;  // Never overlap poll cycles.
-  slot_ = 0;
-  next_(millis());
+  // A busy-line skip also consumes its normal interval; no immediate retry.
+  if (!pending_) scheduler_.mark_attempt(slot_, millis());
+  slot_ = SENSOR_COUNT;
+  pending_ = false;
+  parser_.reset();
+  last_finished_ms_ = millis();
 }
 
 void OumanComponent::loop() {
@@ -72,8 +67,13 @@ void OumanComponent::loop() {
     }
   }
 
-  if (pending_ || slot_ >= SENSOR_COUNT) return;
+  if (pending_) return;
   now = millis();
+  if (slot_ >= SENSOR_COUNT) {
+    slot_ = scheduler_.next_due(now);
+    if (slot_ >= SENSOR_COUNT) return;
+    waiting_since_ = now;
+  }
   // Quiet guard between requests also drains delayed/unsolicited bytes.
   // The protocol has no transaction identifier; an arbitrarily late same-ID
   // reply cannot be distinguished from a fresh one.
@@ -82,7 +82,7 @@ void OumanComponent::loop() {
       finish_(NAN, "RX not idle; skipping read");
     return;
   }
-  if (uint32_t(now - waiting_since_) < QUIET_MS) return;
+  if (uint32_t(now - last_finished_ms_) < QUIET_MS) return;
   uint8_t request[6];
   if (!make_read_request(TEMPERATURE_IDS[slot_], request)) {
     finish_(NAN, "Unsupported ID");
@@ -90,6 +90,7 @@ void OumanComponent::loop() {
   }
   parser_.begin(TEMPERATURE_IDS[slot_]);
   started_ms_ = now;
+  scheduler_.mark_attempt(slot_, now);
   pending_ = true;
   write_array(request, sizeof(request));
 }
