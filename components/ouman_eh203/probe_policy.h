@@ -50,8 +50,9 @@ class ProbeSchedule {
 // sentinel is still evidence of a responding controller.
 class LinkTracker {
  public:
-  void timeout(size_t slot, uint8_t active_mask) {
-    failed_ |= uint8_t(1u << slot);
+  void timeout(size_t slot, uint16_t active_mask) {
+    if (slot >= SENSOR_COUNT) return;
+    failed_ |= uint16_t(1u << slot);
     if (active_mask != 0 && (failed_ & active_mask) == active_mask) offline_ = true;
   }
   bool reply() {
@@ -60,7 +61,7 @@ class LinkTracker {
     return recovered;
   }
  private:
-  uint8_t failed_{0};
+  uint16_t failed_{0};
   bool offline_{false};
 };
 

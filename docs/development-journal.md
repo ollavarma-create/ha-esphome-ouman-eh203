@@ -62,3 +62,11 @@ Operator preference: retain short intervals during testing, consider 60 s or slo
 ## PR #4 — automatic capability probe
 
 PR #3 merged. Probe at startup, every 24 h by default (30 s–24 h configurable), after detected all-polled-channel outage recovery. Only canonical reads 1 and 17 added; verified 31-byte data layouts from Manager firmware 2.15 fixture and model/version decoder from backup.py. ID17 offset 3 = 02 observed configured L1 room; 0C previously observed unassigned. Suppression limited to firmware 2.15, unknown/failed probe falls back to measurement polling. No other routing offsets used for suppression. Sensor fault and rejection backoff minima 120/600 s; timeout retains configured cadence. Probe failure retries at most 60 s; no manual HA button. 37-byte fixed buffer, no serial number logged. Host tests for parser, policy, probe timing, recovery tracking and scheduler transitions; physical acceptance pending.
+
+### PR #4 — initial bench acceptance
+
+ESP32 ESPHome 2026.11.2 build succeeded. At 13:05:50.766 periodic probe started, 13:05:50.886 identified firmware 2.15, 13:05:51.206 recognized enabled L1 room routing, 13:05:51.211 completed (445 ms). All four temperatures published by 13:05:52.107. All Actions passed; operator merged PR #4. Disable/re-enable, fault backoff and full link recovery remain pending physical acceptance.
+
+## PR #5 — extended temperature measurements
+
+Operator factory-reset isolated bench controller and enabled L1/L2/LV basic regulation. Resistive sensor simulation present on T1–T5 and T7–T11; T6 vacant. Expand from four to eight optional temperature channels using Manager's monitoring.py evidence: IDs 23, 25, 26, 33. The new labels are provisional until LCD comparison and preferably individual controlled sensor changes. Keep legacy slot indices and existing probe policy; use 16-bit link mask with capacity assertion, and log selected ID17 offsets at DEBUG. No raw identity data, no speculative T6 or T10/T11 mapping. New backup not yet supplied. No controller writes.

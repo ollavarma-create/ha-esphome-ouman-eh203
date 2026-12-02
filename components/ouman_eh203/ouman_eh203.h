@@ -44,7 +44,7 @@ class OumanComponent : public Component, public uart::UARTDevice {
   uint32_t last_finished_ms_{0};
   bool pending_{false};
   uint8_t current_id_() const;
-  uint8_t active_mask_() const;
+  uint16_t active_mask_() const;
   void set_state_(size_t slot, ChannelState state);
   void finish_(Result result, float value, const char *reason);
   void finish_probe_(Result result, uint32_t now);

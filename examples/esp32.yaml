@@ -50,3 +50,15 @@ sensor:
     dhw_supply_temperature:
       name: DHW supply temperature
       update_interval: 10s
+    l1_return_temperature:
+      name: L1 return temperature
+      update_interval: 30s
+    dhw_circulation_temperature:
+      name: DHW circulation temperature
+      update_interval: 30s
+    l2_supply_temperature:
+      name: L2 supply temperature
+      update_interval: 15s
+    l2_return_temperature:
+      name: L2 return temperature
+      update_interval: 30s
