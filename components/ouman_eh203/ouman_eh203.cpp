@@ -31,6 +31,9 @@ void OumanComponent::setup() {
 uint8_t OumanComponent::current_id_() const {
   if (slot_ == IDENTITY) return 1;
   if (slot_ == ROUTING) return 17;
+  if (slot_ == L1_TYPE) return 12;
+  if (slot_ == L2_TYPE) return 14;
+  if (valve_slot(slot_) && valve_phase_ != ValvePhase::VALUE) return valve_config_id(slot_);
   if (slot_ == DIAGNOSTIC) return DIAGNOSTIC_IDS[diagnostic_index_];
   if (slot_ == T6_SLOT && t6_phase_ != T6Phase::VALUE) return 17;
   return poll_id(slot_);
@@ -83,6 +86,20 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
     waiting_since_ = now;
     return;
   }
+  if (slot_ == L1_TYPE || slot_ == L2_TYPE) {
+    const size_t valve = slot_ == L1_TYPE ? L1_VALVE_SLOT : L2_VALVE_SLOT;
+    const ValveType type = result == Result::VALID && identity_ok_
+        ? valve_type(firmware_, valve, parser_.data()) : ValveType::UNKNOWN;
+    apply_valve_type_(valve, type);
+    if (type == ValveType::UNKNOWN) probe_success_ = false;
+    if (slot_ == L1_TYPE && sensors_[L2_VALVE_SLOT] != nullptr) {
+      slot_ = L2_TYPE;
+      waiting_since_ = now;
+      return;
+    }
+    continue_probe_(now);
+    return;
+  }
   if (slot_ == DIAGNOSTIC) {
     if (result == Result::VALID) {
       const auto *d = parser_.data();
@@ -120,6 +137,15 @@ void OumanComponent::finish_probe_(Result result, uint32_t now) {
   if (sensors_[T6_SLOT] != nullptr)
     apply_t6_route_(routing_ok && identity_ok_ ? t6_route(firmware_, parser_.data()) : T6Route::UNKNOWN);
   probe_success_ = identity_ok_ && routing_ok;
+  if (sensors_[L1_VALVE_SLOT] != nullptr || sensors_[L2_VALVE_SLOT] != nullptr) {
+    slot_ = sensors_[L1_VALVE_SLOT] != nullptr ? L1_TYPE : L2_TYPE;
+    waiting_since_ = now;
+    return;
+  }
+  continue_probe_(now);
+}
+
+void OumanComponent::continue_probe_(uint32_t now) {
   if (diagnostic_probe_ && probe_success_) {
     diagnostic_index_ = 0;
     slot_ = DIAGNOSTIC;
@@ -148,6 +174,65 @@ void OumanComponent::apply_t6_route_(T6Route route) {
     if (states_[T6_SLOT] == ChannelState::DISABLED) set_state_(T6_SLOT, ChannelState::UNKNOWN);
     ESP_LOGI(TAG, "T6: physical input 6 configured as %s", route == T6Route::L2_ROOM ? "L2 room" : "free temperature");
   }
+}
+
+void OumanComponent::apply_valve_type_(size_t slot, ValveType type) {
+  if (!voltage_mode(type)) {
+    set_state_(slot, ChannelState::DISABLED);
+    sensors_[slot]->publish_state(NAN);
+    ESP_LOGI(TAG, "ID %u: actuator type %s; percentage polling suspended until next probe",
+             unsigned(poll_id(slot)), type == ValveType::THREE_STATE ? "three-state" : "unknown");
+  } else {
+    if (states_[slot] == ChannelState::DISABLED) set_state_(slot, ChannelState::UNKNOWN);
+    ESP_LOGI(TAG, "ID %u: actuator type %s", unsigned(poll_id(slot)),
+             type == ValveType::VOLTAGE_0_10 ? "0-10 V" : "2-10 V");
+  }
+}
+
+// Configuration/value/configuration checks use the same UART owner.
+// A matching pair does not make the three wire reads atomic.
+bool OumanComponent::advance_valve_(Result &result, float &value, uint32_t now) {
+  if (result == Result::VALID || result == Result::REJECTED) observe_reply_();
+  if (valve_phase_ == ValvePhase::PRE && result == Result::VALID) {
+    valve_before_ = valve_type(firmware_, slot_, parser_.data());
+    if (!voltage_mode(valve_before_)) {
+      apply_valve_type_(slot_, valve_before_);
+      if (valve_before_ == ValveType::UNKNOWN) probe_.force();
+      slot_ = IDLE;
+      return false;
+    }
+    valve_phase_ = ValvePhase::VALUE;
+    waiting_since_ = now;
+    return false;
+  }
+  if (valve_phase_ == ValvePhase::VALUE && result == Result::VALID) {
+    if (!decode_control(slot_, parser_.data(), valve_value_)) {
+      result = Result::INVALID;
+      value = NAN;
+      ESP_LOGW(TAG, "ID %u: invalid valve command", unsigned(poll_id(slot_)));
+    } else {
+      valve_phase_ = ValvePhase::POST;
+      waiting_since_ = now;
+      return false;
+    }
+  } else if (valve_phase_ == ValvePhase::POST && result == Result::VALID) {
+    const ValveType after = valve_type(firmware_, slot_, parser_.data());
+    if (!voltage_mode(after)) {
+      apply_valve_type_(slot_, after);
+      if (after == ValveType::UNKNOWN) probe_.force();
+      slot_ = IDLE;
+      return false;
+    }
+    if (!matching_voltage_modes(valve_before_, after)) {
+      result = Result::INVALID;
+      value = NAN;
+      ESP_LOGW(TAG, "ID %u: actuator type changed during sample", unsigned(poll_id(slot_)));
+    } else {
+      value = valve_value_;
+    }
+  }
+  valve_phase_ = ValvePhase::PRE;
+  return true;
 }
 
 void OumanComponent::observe_reply_() {
@@ -204,11 +289,17 @@ bool OumanComponent::advance_t6_(Result &result, float &value, uint32_t now) {
 void OumanComponent::finish_(Result result, float value, const char *reason) {
   const uint32_t now = millis();
   if (reason != nullptr) ESP_LOGW(TAG, "ID %u: %s", unsigned(current_id_()), reason);
-  if (slot_ == IDENTITY || slot_ == ROUTING || slot_ == DIAGNOSTIC) {
+  if (slot_ == IDENTITY || slot_ == ROUTING || slot_ == DIAGNOSTIC || slot_ == L1_TYPE || slot_ == L2_TYPE) {
     finish_probe_(result, now);
   } else {
     if (!pending_) scheduler_.mark_attempt(slot_, now);
     if (slot_ == T6_SLOT && !advance_t6_(result, value, now)) {
+      pending_ = false;
+      parser_.reset();
+      last_finished_ms_ = millis();
+      return;
+    }
+    if (valve_slot(slot_) && !advance_valve_(result, value, now)) {
       pending_ = false;
       parser_.reset();
       last_finished_ms_ = millis();
@@ -240,7 +331,7 @@ void OumanComponent::finish_(Result result, float value, const char *reason) {
 void OumanComponent::publish_slot_(size_t slot, Result result, float value) {
   ChannelState state = ChannelState::COMM_ERROR;
   if (result == Result::VALID) {
-    if (slot < TEMPERATURE_COUNT || decode_control(slot, parser_.data(), value)) {
+    if (slot < TEMPERATURE_COUNT || valve_slot(slot) || decode_control(slot, parser_.data(), value)) {
       state = ChannelState::ACTIVE;
     } else {
       value = NAN;
@@ -293,6 +384,7 @@ void OumanComponent::loop() {
       slot_ = scheduler_.next_due(now);
       if (slot_ == IDLE) return;
       if (slot_ == T6_SLOT) t6_phase_ = T6Phase::PRE;
+      if (valve_slot(slot_)) valve_phase_ = ValvePhase::PRE;
     }
     waiting_since_ = now;
   }
@@ -309,7 +401,8 @@ void OumanComponent::loop() {
   }
   parser_.begin(current_id_());
   started_ms_ = now;
-  if (slot_ < SENSOR_COUNT && (slot_ != T6_SLOT || t6_phase_ == T6Phase::PRE))
+  if (slot_ < SENSOR_COUNT && (slot_ != T6_SLOT || t6_phase_ == T6Phase::PRE) &&
+      (!valve_slot(slot_) || valve_phase_ == ValvePhase::PRE))
     scheduler_.mark_attempt(slot_, now);
   pending_ = true;
   write_array(request, sizeof(request));

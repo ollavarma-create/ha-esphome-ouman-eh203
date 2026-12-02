@@ -44,6 +44,36 @@ int main() {
   routing[3] = 0x0b;
   assert(room_routing(215,routing) == RoomRouting::UNKNOWN);
 
+  for (size_t slot : {L1_VALVE_SLOT, L2_VALVE_SLOT}) {
+    const uint8_t id = valve_config_id(slot);
+    assert(id == (slot == L1_VALVE_SLOT ? 12 : 14));
+    assert(make_read_request(id,request) && request[1] == 0x81);
+    uint8_t config[31]{};
+    const size_t offset = slot == L1_VALVE_SLOT ? 21 : 17;
+    config[slot == L1_VALVE_SLOT ? 17 : 21] = 2;
+    p.begin(id);
+    assert(block(p,id,config) == Result::VALID);
+    assert(valve_type(215,slot,p.data()) == ValveType::THREE_STATE);
+    config[offset] = 1;
+    assert(block(p,id,config) == Result::VALID);
+    assert(valve_type(215,slot,p.data()) == ValveType::VOLTAGE_0_10);
+    assert(valve_type(143,slot,p.data()) == ValveType::VOLTAGE_0_10);
+    config[offset] = 2;
+    assert(block(p,id,config) == Result::VALID);
+    assert(valve_type(215,slot,p.data()) == ValveType::VOLTAGE_2_10);
+    assert(valve_type(0,slot,p.data()) == ValveType::UNKNOWN);
+    config[offset] = 255;
+    assert(block(p,id,config) == Result::VALID);
+    assert(valve_type(215,slot,p.data()) == ValveType::UNKNOWN);
+    assert(block(p,id,config,true) == Result::INVALID);
+    assert(block(p,id == 12 ? 14 : 12,config) == Result::INVALID);
+  }
+  assert(matching_voltage_modes(ValveType::VOLTAGE_0_10,ValveType::VOLTAGE_0_10));
+  assert(matching_voltage_modes(ValveType::VOLTAGE_2_10,ValveType::VOLTAGE_2_10));
+  assert(!matching_voltage_modes(ValveType::VOLTAGE_0_10,ValveType::VOLTAGE_2_10));
+  assert(!matching_voltage_modes(ValveType::VOLTAGE_2_10,ValveType::THREE_STATE));
+  assert(!matching_voltage_modes(ValveType::THREE_STATE,ValveType::THREE_STATE));
+  assert(!matching_voltage_modes(ValveType::UNKNOWN,ValveType::UNKNOWN));
   uint8_t t6[31]{};
   t6[8] = 5;
   assert(t6_route(215,t6) == T6Route::L2_ROOM);
@@ -155,6 +185,8 @@ int main() {
   for (size_t i = 0; i < 17; ++i) link.timeout(i, 0x1ffffu);
   assert(link.reply());
   link.timeout(16, 0x10000u); assert(link.reply());
+  for (size_t i = 0; i < SENSOR_COUNT; ++i) link.timeout(i, (uint32_t(1) << SENSOR_COUNT) - 1);
+  assert(link.reply());
   PollScheduler scheduler;
   scheduler.configure(2,60000); scheduler.mark_attempt(2,100);
   scheduler.set_interval(2,120000);
