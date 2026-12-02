@@ -13,3 +13,4 @@ jobs:
       - run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/scheduler_test.cpp -o /tmp/ouman-scheduler-test && /tmp/ouman-scheduler-test
       - run: python3 tests/test_codegen.py
       - run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/probe_test.cpp -o /tmp/ouman-probe-test && /tmp/ouman-probe-test
+      - run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/curve_test.cpp -o /tmp/ouman-curve-test && /tmp/ouman-curve-test

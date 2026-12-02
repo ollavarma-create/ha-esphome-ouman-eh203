@@ -1,9 +1,10 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor, uart
+from esphome.components import sensor, text_sensor, uart
 from esphome.const import CONF_ID, CONF_UPDATE_INTERVAL, DEVICE_CLASS_TEMPERATURE, STATE_CLASS_MEASUREMENT, UNIT_CELSIUS
 
 DEPENDENCIES = ["uart"]
+AUTO_LOAD = ["text_sensor"]
 
 ns = cg.esphome_ns.namespace("ouman_eh203")
 OumanComponent = ns.class_("OumanComponent", cg.Component, uart.UARTDevice)
@@ -30,6 +31,10 @@ SENSORS = (
     "l1_valve_command",
     "l2_valve_command",
 )
+
+CURVE_TEXT = ("l1_heating_curve", "l2_heating_curve")
+CURVE_TEMP = ("l1_curve_temperature", "l2_curve_temperature")
+CURVE_KEYS = CURVE_TEXT + CURVE_TEMP
 
 # Bound intervals for predictable traffic and rollover-safe scheduling.
 POLL_INTERVAL = cv.All(
@@ -62,6 +67,10 @@ def validate_probe_options(config):
     if not config["auto_probe"] and (config["diagnostic_probe"] or any(
             key in config for key in ("t6_temperature", "l1_valve_command", "l2_valve_command"))):
         raise cv.Invalid("t6_temperature, L1/L2 valve commands and diagnostic_probe require auto_probe")
+    if any(key in config for key in CURVE_KEYS) and not config["auto_probe"]:
+        raise cv.Invalid("Heating curves require auto_probe")
+    if any(key in config for key in CURVE_TEMP) and "outdoor_temperature" not in config:
+        raise cv.Invalid("Curve temperature requires outdoor_temperature")
     return config
 
 CONFIG_SCHEMA = cv.All(
@@ -73,10 +82,15 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional("probe_interval", default="24h"): cv.All(
             POLL_INTERVAL, cv.Range(min=cv.TimePeriod(seconds=30))),
         **{cv.Optional(key): measurement_schema(key) for key in SENSORS},
+        **{cv.Optional(key): text_sensor.text_sensor_schema() for key in CURVE_TEXT},
+        **{cv.Optional(key): sensor.sensor_schema(unit_of_measurement=UNIT_CELSIUS,
+            accuracy_decimals=2, device_class=DEVICE_CLASS_TEMPERATURE,
+            state_class=STATE_CLASS_MEASUREMENT) for key in CURVE_TEMP},
+        cv.Optional("curve_update_interval", default="15min"): POLL_INTERVAL,
     })
     .extend(cv.COMPONENT_SCHEMA)
     .extend(uart.UART_DEVICE_SCHEMA),
-    cv.has_at_least_one_key(*SENSORS),
+    cv.has_at_least_one_key(*(SENSORS + CURVE_KEYS)),
     validate_probe_options,
 )
 
@@ -101,3 +115,10 @@ async def to_code(config):
             sens = await sensor.new_sensor(config[key])
             interval = config[key].get(CONF_UPDATE_INTERVAL, config[CONF_UPDATE_INTERVAL])
             cg.add(var.set_temperature_sensor(index, sens, interval.total_milliseconds))
+
+    for index, (text_key, temp_key) in enumerate(zip(CURVE_TEXT, CURVE_TEMP)):
+        if text_key not in config and temp_key not in config:
+            continue
+        text = await text_sensor.new_text_sensor(config[text_key]) if text_key in config else cg.RawExpression("nullptr")
+        temp = await sensor.new_sensor(config[temp_key]) if temp_key in config else cg.RawExpression("nullptr")
+        cg.add(var.set_curve_entities(index, text, temp, config["curve_update_interval"].total_milliseconds))
