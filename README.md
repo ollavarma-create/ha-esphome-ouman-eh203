@@ -6,7 +6,7 @@ The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature comp
 
 ## Test on an existing ESPHome device
 
-PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component passed ESP32 compilation, Home Assistant publication of all four measurements, controller power-loss recovery and isolation of a disconnected room sensor on 2026-12-02. ESP8266 remains untested.
+PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component passed ESP32 compilation, Home Assistant publication of all four measurements, controller power-loss recovery and isolation of a disconnected room sensor on 2026-12-02. Independent 10/15/60-second intervals and automatic recovery of all four channels after controller power loss were subsequently bench-validated in PR #3 on the same ESP32. The short intervals below are test settings; 60 seconds is a reasonable starting point for ordinary monitoring, not a mandatory production default. ESP8266 remains untested.
 
 Keep the existing device name, Wi-Fi, API and OTA credentials when updating an already registered node. Remove the earlier UART dummy receiver and periodic uart.write action. Keep the UART exclusively for this component.
 
@@ -59,4 +59,5 @@ g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/protocol_test.cpp -o /tmp/o
 /tmp/ouman-test
 g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/scheduler_test.cpp -o /tmp/ouman-scheduler-test
 /tmp/ouman-scheduler-test
+python3 tests/test_codegen.py
 ```
