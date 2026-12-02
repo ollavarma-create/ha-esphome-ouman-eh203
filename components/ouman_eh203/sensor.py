@@ -22,7 +22,7 @@ SENSORS = (
     "t10_temperature",
     "t11_temperature",
     "l1_target_temperature",
-    "l2_target_temperature_candidate",
+    "l2_target_temperature",
     "dhw_setpoint",
     "dhw_valve_command",
     "relay1_command",

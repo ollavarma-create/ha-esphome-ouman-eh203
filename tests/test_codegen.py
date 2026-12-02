@@ -26,7 +26,7 @@ class CodegenTest(unittest.TestCase):
                                       "l1_return_temperature", "dhw_circulation_temperature",
                                       "l2_supply_temperature", "l2_return_temperature", "t6_temperature",
                                       "t10_temperature", "t11_temperature", "l1_target_temperature",
-                                      "l2_target_temperature_candidate", "dhw_setpoint", "dhw_valve_command",
+                                      "l2_target_temperature", "dhw_setpoint", "dhw_valve_command",
                                       "relay1_command", "relay2_command"))
         unit = ast.Module(body=[fn], type_ignores=[])
         var = Mock()
@@ -53,7 +53,7 @@ class CodegenTest(unittest.TestCase):
                   "t10_temperature": {"name": "T10"},
                   "t11_temperature": {"name": "T11", "update_interval": custom},
                   "l1_target_temperature": {"name": "L1 target"},
-                  "l2_target_temperature_candidate": {"name": "L2 candidate"},
+                  "l2_target_temperature": {"name": "L2 target"},
                   "dhw_setpoint": {"name": "DHW setpoint", "update_interval": custom},
                   "dhw_valve_command": {"name": "DHW valve"},
                   "relay1_command": {"name": "R1"},

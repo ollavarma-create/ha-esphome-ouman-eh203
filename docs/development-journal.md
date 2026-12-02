@@ -108,3 +108,7 @@ PR #6 merged. Manager monitoring.py and PARAMETER_MAP.md establish ID15[14] L1 c
 ### PR #7 — initial ESP32 acceptance, 2026-12-02
 
 ESP32 user log 13:52:20–13:53:00 confirms finite L1 final target 28 C, L2 candidate 46 C, DHW command 100%, R1/R2 command 0/0 and continued temperature publication. Both ID15 values published at 13:52:41.605; relay pairs at 13:52:27.228/229, 13:52:42.236 and 13:52:57.251, consistent with shared-block reuse. DHW valve publication intervals 10.013 and 10.002 s. ID16 setpoint not visible in excerpt; L2 target LCD comparison and relay transitions remain pending. Initial CI failed compiling test-only checksum expressions (0xfe+8 and 0xfe+16 parsed as invalid numeric literals); add whitespace. No component behavior change. No new firmware gates or writes.
+
+### PR #7 — L2 target LCD comparison, 2026-12-02
+
+Operator reports LCD L2 Menovesi: “Käyrän muk. 46C”, matching ID15[26] published 46.00 C at 13:52:41.605. This is a baseline LCD curve-value match, not independent proof of final corrected target semantics: earlier Manager experiments distinguished offset15 base from offset26 changes under shift, autumn and shutdown. Rename pre-merge YAML key to l2_target_temperature, retain qualification in docs and code. Next compare LCD corrected/final target under nonzero correction, preferably one controlled change. Both Actions runs for 523464c passed. No decoder or timing changes.

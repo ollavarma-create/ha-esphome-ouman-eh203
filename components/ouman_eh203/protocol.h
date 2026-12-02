@@ -22,7 +22,7 @@ inline bool control_id(uint8_t id) {
 inline bool decode_control(size_t slot, const uint8_t *d, float &value) {
   switch (slot - TEMPERATURE_COUNT) {
     case 0: value = d[14]; return true;  // L1 calculated target
-    case 1: value = d[26]; return true;  // provisional L2 final target
+    case 1: value = d[26]; return true;  // L2 target; agrees with LCD curve value in baseline; final semantics provisional
     case 2: value = (uint16_t(d[1]) << 8 | d[2]) / 10.0f; return true;
     case 3: if (d[0] > 100) return false; value = d[0]; return true;
     case 4: value = (d[1] & 8) ? 1.0f : 0.0f; return true;
