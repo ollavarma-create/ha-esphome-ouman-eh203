@@ -32,12 +32,14 @@ class CodegenTest(unittest.TestCase):
         var = Mock()
         register_component = AsyncMock()
         cg = SimpleNamespace(new_Pvariable=Mock(return_value=var),
-                             register_component=register_component, add=Mock())
+                             register_component=register_component, add=Mock(), RawExpression=lambda s: s)
         uart = SimpleNamespace(register_uart_device=AsyncMock())
-        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6", "t10", "t11", "l1target", "l2target", "setpoint", "valve", "r1", "r2", "l1valve", "l2valve"]))
+        sensor = SimpleNamespace(new_sensor=AsyncMock(side_effect=["outdoor", "supply", "l1return", "circulation", "l2supply", "l2return", "t6", "t10", "t11", "l1target", "l2target", "setpoint", "valve", "r1", "r2", "l1valve", "l2valve", "curve_temp"]))
         ns = dict(cg=cg, uart=uart, sensor=sensor, CONF_ID="id",
                   CONF_UPDATE_INTERVAL="update_interval",
-                  SENSORS=sensor_keys)
+                  SENSORS=sensor_keys, CURVE_TEXT=("l1_heating_curve", "l2_heating_curve"),
+                  CURVE_TEMP=("l1_curve_temperature", "l2_curve_temperature"),
+                  text_sensor=SimpleNamespace(new_text_sensor=AsyncMock(return_value="curve_text")))
         exec(compile(unit, str(SOURCE), "exec"), ns)
         default = SimpleNamespace(total_milliseconds=15000)
         custom = SimpleNamespace(total_milliseconds=60000)
@@ -59,7 +61,9 @@ class CodegenTest(unittest.TestCase):
                   "relay1_command": {"name": "R1"},
                   "relay2_command": {"name": "R2", "update_interval": custom},
                   "l1_valve_command": {"name": "L1 valve"},
-                  "l2_valve_command": {"name": "L2 valve", "update_interval": custom}}
+                  "l2_valve_command": {"name": "L2 valve", "update_interval": custom},
+                  "l1_heating_curve": {"name": "Curve"}, "l2_curve_temperature": {"name": "Curve temperature"},
+                  "curve_update_interval": SimpleNamespace(total_milliseconds=900000)}
         asyncio.run(ns["to_code"](config))
         passed_config = register_component.await_args.args[1]
         self.assertNotIn("update_interval", passed_config)
@@ -75,6 +79,8 @@ class CodegenTest(unittest.TestCase):
                           (6, "l2supply", 15000), (7, "l2return", 60000), (8, "t6", 60000), (9, "t10", 15000), (10, "t11", 60000),
                           (11, "l1target", 15000), (12, "l2target", 15000),
                           (13, "setpoint", 60000), (14, "valve", 15000), (15, "r1", 15000), (16, "r2", 60000), (17, "l1valve", 15000), (18, "l2valve", 60000)])
+        self.assertEqual([x.args for x in var.set_curve_entities.call_args_list],
+                         [(0, "curve_text", "nullptr", 900000), (1, "nullptr", "curve_temp", 900000)])
 
 
 if __name__ == "__main__":

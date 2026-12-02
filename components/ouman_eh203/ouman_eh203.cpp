@@ -22,6 +22,11 @@ void OumanComponent::dump_config() {
       LOG_SENSOR("    ", "Measurement", sensors_[i]);
     }
   }
+  for (size_t i = 0; i < 2; ++i) {
+    if (normal_intervals_[L1_CURVE_SLOT+i] != 0)
+      ESP_LOGCONFIG(TAG, "  ID %u, heating curve interval %lu ms", unsigned(65+i),
+                    static_cast<unsigned long>(normal_intervals_[L1_CURVE_SLOT+i]));
+  }
 }
 
 void OumanComponent::setup() {
@@ -31,6 +36,7 @@ void OumanComponent::setup() {
 uint8_t OumanComponent::current_id_() const {
   if (slot_ == IDENTITY) return 1;
   if (slot_ == ROUTING) return 17;
+  if (curve_slot(slot_) && legacy_curve_read_) return legacy_curve_id(slot_);
   if (slot_ == L1_TYPE) return 12;
   if (slot_ == L2_TYPE) return 14;
   if (valve_slot(slot_) && valve_phase_ != ValvePhase::VALUE) return valve_config_id(slot_);
@@ -43,7 +49,9 @@ uint32_t OumanComponent::active_mask_() const {
   uint32_t mask = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i)
     if (scheduler_.interval(i) != 0) mask |= uint32_t(1u << i);
-  return mask;
+  // Slow configuration reads must not delay live-channel outage detection.
+  const uint32_t live = mask & ((uint32_t(1) << NUMERIC_COUNT) - 1);
+  return live != 0 ? live : mask;
 }
 
 void OumanComponent::set_state_(size_t slot, ChannelState state) {
@@ -63,7 +71,7 @@ void OumanComponent::set_state_(size_t slot, ChannelState state) {
 void OumanComponent::refresh_channels_() {
   unsigned count = 0;
   for (size_t i = 0; i < SENSOR_COUNT; ++i) {
-    if (sensors_[i] == nullptr || states_[i] == ChannelState::DISABLED) continue;
+    if (normal_intervals_[i] == 0 || states_[i] == ChannelState::DISABLED) continue;
     set_state_(i, ChannelState::UNKNOWN);
     scheduler_.force_due(i);
     ++count;
@@ -293,6 +301,16 @@ void OumanComponent::finish_(Result result, float value, const char *reason) {
     finish_probe_(result, now);
   } else {
     if (!pending_) scheduler_.mark_attempt(slot_, now);
+    if (curve_slot(slot_) && result == Result::REJECTED && !legacy_curve_read_ &&
+        firmware_ >= 100 && firmware_ < 200) {
+      observe_reply_();
+      legacy_curve_read_ = true;
+      waiting_since_ = now;
+      pending_ = false;
+      parser_.reset();
+      last_finished_ms_ = millis();
+      return;
+    }
     if (slot_ == T6_SLOT && !advance_t6_(result, value, now)) {
       pending_ = false;
       parser_.reset();
@@ -310,11 +328,12 @@ void OumanComponent::finish_(Result result, float value, const char *reason) {
     else if (result == Result::NONE && pending_) {
       link_.timeout(slot_, active_mask_());
     }
-    publish_slot_(slot_, result, value);
+    if (curve_slot(slot_)) publish_curve_(slot_, result);
+    else publish_slot_(slot_, result, value);
     // Reuse a control-block response for sibling entities already due at
     // transaction start, without accelerating their configured cadence.
-    if (pending_ && slot_ >= TEMPERATURE_COUNT) {
-      for (size_t i = TEMPERATURE_COUNT; i < SENSOR_COUNT; ++i) {
+    if (pending_ && slot_ >= TEMPERATURE_COUNT && slot_ < NUMERIC_COUNT) {
+      for (size_t i = TEMPERATURE_COUNT; i < NUMERIC_COUNT; ++i) {
         if (i == slot_ || poll_id(i) != poll_id(slot_) || !scheduler_.due(i, started_ms_)) continue;
         scheduler_.mark_attempt(i, started_ms_);
         if (result == Result::NONE) link_.timeout(i, active_mask_());
@@ -341,6 +360,34 @@ void OumanComponent::publish_slot_(size_t slot, Result result, float value) {
   else if (result == Result::REJECTED) state = ChannelState::REJECTED;
   set_state_(slot, state);
   sensors_[slot]->publish_state(value);
+  if (slot == 0) {
+    outdoor_ = state == ChannelState::ACTIVE ? value : NAN;
+    publish_curve_temperatures_();
+  }
+}
+
+void OumanComponent::publish_curve_(size_t slot, Result result) {
+  const size_t i = slot - L1_CURVE_SLOT;
+  HeatingCurve &curve = curves_[i];
+  curve = HeatingCurve{};
+  const bool valid = result == Result::VALID && firmware_ != 0 &&
+                     decode_curve(parser_.data(), curve, legacy_curve_read_);
+  set_state_(slot, valid ? ChannelState::ACTIVE :
+      (result == Result::REJECTED ? ChannelState::REJECTED : ChannelState::COMM_ERROR));
+  if (curve_text_[i] != nullptr) {
+    char text[128];
+    curve_json(curve, text);
+    curve_text_[i]->publish_state(text);
+  }
+  if (curve_temp_[i] != nullptr)
+    curve_temp_[i]->publish_state(curve_temperature(curve, outdoor_));
+  if (!valid) ESP_LOGW(TAG, "ID %u: heating curve unavailable", unsigned(poll_id(slot)));
+}
+
+void OumanComponent::publish_curve_temperatures_() {
+  for (size_t i = 0; i < 2; ++i)
+    if (curve_temp_[i] != nullptr)
+      curve_temp_[i]->publish_state(curve_temperature(curves_[i], outdoor_));
 }
 
 void OumanComponent::loop() {
@@ -384,6 +431,7 @@ void OumanComponent::loop() {
       slot_ = scheduler_.next_due(now);
       if (slot_ == IDLE) return;
       if (slot_ == T6_SLOT) t6_phase_ = T6Phase::PRE;
+      if (curve_slot(slot_)) legacy_curve_read_ = false;
       if (valve_slot(slot_)) valve_phase_ = ValvePhase::PRE;
     }
     waiting_since_ = now;
@@ -402,7 +450,8 @@ void OumanComponent::loop() {
   parser_.begin(current_id_());
   started_ms_ = now;
   if (slot_ < SENSOR_COUNT && (slot_ != T6_SLOT || t6_phase_ == T6Phase::PRE) &&
-      (!valve_slot(slot_) || valve_phase_ == ValvePhase::PRE))
+      (!valve_slot(slot_) || valve_phase_ == ValvePhase::PRE) &&
+      (!curve_slot(slot_) || !legacy_curve_read_))
     scheduler_.mark_attempt(slot_, now);
   pending_ = true;
   write_array(request, sizeof(request));
