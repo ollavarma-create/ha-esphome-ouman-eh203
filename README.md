@@ -2,7 +2,7 @@
 
 Experimental, local-first, read-only ESPHome external component for the native Ouman EH-203 RS-232 protocol (not Modbus). Initial scope: outdoor temperature, ID 18, every 15 seconds. No controller settings or operating modes can be written by this component.
 
-The ESP32 + HW-027/MAX3232 proof of concept was bench-tested on 2026-12-02; this new component itself still needs an ESPHome build and physical acceptance test. ESP8266 example is experimental.
+The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
 ## Test on an existing ESPHome device
 
@@ -10,7 +10,7 @@ Keep the existing device name, Wi-Fi, API and OTA credentials when updating an a
 
 ```yaml
 external_components:
-  - source: github://ollavarma-create/ha-esphome-ouman-eh203@feature/initial-read-only-component
+  - source: github://ollavarma-create/ha-esphome-ouman-eh203@main
     components: [ouman_eh203]
     refresh: 0s
 
@@ -30,7 +30,7 @@ sensor:
     update_interval: 15s
 ```
 
-The feature ref above is for PR testing; use a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
+The main ref above is available after PR #1 is merged; pin a reviewed release or commit for deployment. Examples use local sources for repository checkout builds. Copy examples/secrets.example.yaml to examples/secrets.yaml and fill in your own values; never commit secrets.
 
 A valid reply is checked for length, checksum, parameter ID and known disconnected-sensor sentinel. Timeout (1.5 s), rejection or disconnected sensor publishes NaN rather than silently retaining stale data. Invalid frames are discarded; no overlapping queries or immediate retries. Header flags are not interpreted. The initial parser accepts only the expected 6/8-byte reply sizes.
 

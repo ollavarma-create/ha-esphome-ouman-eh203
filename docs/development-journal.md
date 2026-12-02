@@ -17,3 +17,14 @@ OTA handshake rejected after API key change; serial installation selected instea
 Hypothesis: previous firmware left GPIO17 / MAX3232 TTL transmitter input in an undefined or non-idle state, potentially causing a BREAK or spurious traffic. GPIO16 also lacked UART configuration, but its direction is different. No controlled reproduction or pre-fix waveform capture, so causality is not proven. The new firmware established normal idle and successful communication; LCD remained functional. Do not deliberately reproduce the fault. The observed ground voltages alone do not explain the behavior, and galvanic isolation remains a separate safety consideration.
 
 Next: validate external component compilation, real sensor value in Home Assistant, timeout/recovery, startup behavior and ESP8266 compatibility.
+
+## First external component — physical acceptance, 2026-12-02
+
+PR #1 implementation compiled successfully with ESPHome 2026.11.2 (ESP-IDF, ESP32-WROOM-32D). Both GitHub Actions protocol test runs succeeded.
+
+- 12:28:30: native ESPHome sensor published Outdoor temperature = -4.10 °C from ID 18.
+- 12:30: Home Assistant showed -4.10 °C via ESPHome Native API.
+- 12:31: EH-203 powered off; ESP32 remained powered. Home Assistant showed Unknown rather than a stale measurement.
+- 12:32: EH-203 powered on; Home Assistant recovered to -4.10 °C without an ESP32 restart, per operator acceptance test.
+
+Result: initial ESP32 read-only sensor, end-to-end integration, loss of controller communication and automatic recovery all passed. Exact recovery latency and OTA installation method were not recorded. ESP8266, extended polling, reset-time electrical behavior and permanent installation safety remain unverified. No change to component source was made for this documentation checkpoint.
