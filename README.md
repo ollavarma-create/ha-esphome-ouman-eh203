@@ -4,6 +4,10 @@ Experimental, local-first, read-only ESPHome external component for the native O
 
 The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
+## ESP8266 field testing (experimental)
+
+Finnish [field test guide](docs/esp8266-test-fi.md) and ready-to-copy [minimal](examples/esp8266-field-minimal.yaml) / [full](examples/esp8266-field-full.yaml) configurations. Neither ESP8266 example is physically validated yet. Start with the minimal example and preserve working hardware/network settings on existing nodes.
+
 ## Test on an existing ESPHome device
 
 PR #2 changes the sensor YAML to one platform with nested optional temperature sensors. At least one must be configured; omit unused channels. ID 21 requires the appropriate room sensor to be installed/configured. Keep the outdoor entity name to minimize migration changes. The expanded component passed ESP32 compilation, Home Assistant publication of all four measurements, controller power-loss recovery and isolation of a disconnected room sensor on 2026-12-02. Independent 10/15/60-second intervals and automatic recovery of all four channels after controller power loss were subsequently bench-validated in PR #3 on the same ESP32. The short intervals below are test settings; 60 seconds is a reasonable starting point for ordinary monitoring, not a mandatory production default. ESP8266 remains untested.
