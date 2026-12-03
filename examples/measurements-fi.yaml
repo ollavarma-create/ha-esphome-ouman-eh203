@@ -1,0 +1,111 @@
+# Lisää nämä osiot olemassa olevaan ESPHome-määritykseen.
+# Säilytä laite-, Wi-Fi-, API-, OTA- ja UART-asetukset.
+# UART-tunniste ouman_uart: 4800 baud, 8N1, TX ja RX.
+# Älä lisää toista sensor- tai external_components-avainta, vaan yhdistä listat.
+# Poista tarpeettomat mittaukset; nimet voi vaihtaa vapaasti (esim. L1 -> Lattialämmitys).
+# Nimen vaihto voi luoda uuden HA-entiteetin. Tarkista automaatiot ja historiatiedot.
+# Lyhyet mittausvälit ovat testikäyttöön; tavalliseen seurantaan harkitse 60 s / 24 h probea.
+# Venttiili- ja releohjaukset eivät ole fyysistä palautetietoa.
+# Säätökäyrän peruslämpötila on paikallinen arvio.
+external_components:
+  - source: github://ollavarma-create/ha-esphome-ouman-eh203@main
+    components: [ouman_eh203]
+    refresh: 0s
+
+sensor:
+  - platform: ouman_eh203
+    uart_id: ouman_uart
+    update_interval: 15s
+    diagnostic_probe: false
+    auto_probe: true
+    probe_interval: 30s
+
+    outdoor_temperature:
+      name: "Ulkolämpötila"
+      update_interval: 60s
+
+    l1_supply_temperature:
+      name: "L1 menoveden lämpötila"
+      update_interval: 15s
+
+    l1_room_temperature:
+      name: "L1 huonelämpötila"
+      update_interval: 60s
+
+    l1_return_temperature:
+      name: "L1 paluuveden lämpötila"
+      update_interval: 30s
+
+    l2_supply_temperature:
+      name: "L2 menoveden lämpötila"
+      update_interval: 15s
+
+    l2_return_temperature:
+      name: "L2 paluuveden lämpötila"
+      update_interval: 30s
+
+    dhw_supply_temperature:
+      name: "LV menoveden lämpötila"
+      update_interval: 10s
+
+    dhw_circulation_temperature:
+      name: "LV kiertoveden lämpötila"
+      update_interval: 30s
+
+    t6_temperature:
+      name: "T6 lämpötila"
+      update_interval: 60s
+
+    t10_temperature:
+      name: "T10 kaukolämmön paluu LS3"
+      update_interval: 30s
+
+    t11_temperature:
+      name: "T11 kaukolämmön paluu LS2"
+      update_interval: 30s
+
+    l1_target_temperature:
+      name: "L1 laskennallinen tavoitelämpötila"
+      update_interval: 30s
+
+    l2_target_temperature:
+      name: "L2 laskennallinen tavoitelämpötila"
+      update_interval: 30s
+
+    dhw_setpoint:
+      name: "LV lämpötilan asetusarvo"
+      update_interval: 60s
+
+    dhw_valve_command:
+      name: "LV venttiilin ohjaus"
+      update_interval: 10s
+
+    relay1_command:
+      name: "Releen 1 ohjaus"
+      update_interval: 15s
+
+    relay2_command:
+      name: "Releen 2 ohjaus"
+      update_interval: 15s
+
+    l1_valve_command:
+      name: "L1 venttiilin ohjaus"
+      update_interval: 15s
+
+    l2_valve_command:
+      name: "L2 venttiilin ohjaus"
+      update_interval: 15s
+
+    curve_update_interval: 30s
+
+    l1_heating_curve:
+      name: "L1 säätökäyrä"
+
+    l2_heating_curve:
+      name: "L2 säätökäyrä"
+
+    l1_curve_temperature:
+      name: "L1 arvioitu säätökäyrän peruslämpötila"
+
+    l2_curve_temperature:
+      name: "L2 arvioitu säätökäyrän peruslämpötila"

@@ -1,0 +1,111 @@
+# Merge these sections into an existing ESPHome configuration.
+# Preserve device, Wi-Fi, API, OTA and UART settings.
+# UART ID ouman_uart: 4800 baud, 8N1, TX and RX.
+# Merge lists instead of duplicating sensor or external_components keys.
+# Omit unused measurements; freely customize names (e.g. L1 -> Floor heating).
+# Renaming may create a new HA entity. Check automations and history.
+# Short intervals are for testing; consider 60 s polling / 24 h probing for normal use.
+# Valve and relay commands are not physical feedback.
+# Base curve temperature is a local estimate.
+external_components:
+  - source: github://ollavarma-create/ha-esphome-ouman-eh203@main
+    components: [ouman_eh203]
+    refresh: 0s
+
+sensor:
+  - platform: ouman_eh203
+    uart_id: ouman_uart
+    update_interval: 15s
+    diagnostic_probe: false
+    auto_probe: true
+    probe_interval: 30s
+
+    outdoor_temperature:
+      name: "Outdoor temperature"
+      update_interval: 60s
+
+    l1_supply_temperature:
+      name: "L1 supply temperature"
+      update_interval: 15s
+
+    l1_room_temperature:
+      name: "L1 room temperature"
+      update_interval: 60s
+
+    l1_return_temperature:
+      name: "L1 return temperature"
+      update_interval: 30s
+
+    l2_supply_temperature:
+      name: "L2 supply temperature"
+      update_interval: 15s
+
+    l2_return_temperature:
+      name: "L2 return temperature"
+      update_interval: 30s
+
+    dhw_supply_temperature:
+      name: "DHW supply temperature"
+      update_interval: 10s
+
+    dhw_circulation_temperature:
+      name: "DHW circulation temperature"
+      update_interval: 30s
+
+    t6_temperature:
+      name: "T6 temperature"
+      update_interval: 60s
+
+    t10_temperature:
+      name: "T10 district heating return LS3"
+      update_interval: 30s
+
+    t11_temperature:
+      name: "T11 district heating return LS2"
+      update_interval: 30s
+
+    l1_target_temperature:
+      name: "L1 calculated target temperature"
+      update_interval: 30s
+
+    l2_target_temperature:
+      name: "L2 calculated target temperature"
+      update_interval: 30s
+
+    dhw_setpoint:
+      name: "DHW temperature setpoint"
+      update_interval: 60s
+
+    dhw_valve_command:
+      name: "DHW valve command"
+      update_interval: 10s
+
+    relay1_command:
+      name: "Relay 1 command"
+      update_interval: 15s
+
+    relay2_command:
+      name: "Relay 2 command"
+      update_interval: 15s
+
+    l1_valve_command:
+      name: "L1 valve command"
+      update_interval: 15s
+
+    l2_valve_command:
+      name: "L2 valve command"
+      update_interval: 15s
+
+    curve_update_interval: 30s
+
+    l1_heating_curve:
+      name: "L1 heating curve"
+
+    l2_heating_curve:
+      name: "L2 heating curve"
+
+    l1_curve_temperature:
+      name: "L1 estimated base curve temperature"
+
+    l2_curve_temperature:
+      name: "L2 estimated base curve temperature"
