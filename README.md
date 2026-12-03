@@ -13,7 +13,7 @@ Nämä ovat olemassa olevaan ESPHome-laitteeseen yhdistettäviä YAML-osioita, e
 
 These snippets are intended to be merged into an existing ESPHome device configuration. Names are customizable independently of protocol measurement IDs; custom LCD labels are not imported automatically. Renaming may create new Home Assistant entities, so check entity IDs, automations and history. Omit unused measurements. The examples retain bench-test intervals; use longer intervals as appropriate and pin a reviewed release for deployment.
 
-Finnish names use the standard ESPHome sensor naming mechanism; physical Home Assistant acceptance of these localized examples is pending.
+Finnish names use the standard ESPHome sensor naming mechanism. Physical acceptance passed on 2026-12-03 with ESP32 and EH-203 firmware 2.15: all 23 named entities appeared in ESPHome logs, Finnish labels and curve JSON were confirmed in Home Assistant, and normal polling and probe completed. T6 was correctly suspended for unavailable temperature routing; L1/L2 valve percentages were correctly unavailable for three-state actuators. Existing Home Assistant entity ID and history migration was not verified.
 
 ## ESP8266 field testing (experimental)
 
