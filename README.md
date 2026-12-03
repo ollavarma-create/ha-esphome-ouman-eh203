@@ -4,6 +4,28 @@ Experimental, local-first, read-only ESPHome external component for the native O
 
 The ESP32 + HW-027/MAX3232 proof of concept and initial outdoor-temperature component were bench-tested on 2026-12-02 with ESPHome 2026.11.2. Compilation, Home Assistant publication, controller power-loss handling and automatic recovery passed. The ESP8266 example is experimental and untested. Permanent installation safety remains unverified.
 
+## Project status / Projektin tila
+
+The initial feature set is complete. The project is moving to maintenance mode: bug reports, compatibility findings and contributions are welcome via [GitHub Issues](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/issues). There is no planned feature expansion. This remains an experimental, read-only integration; ESP8266 and legacy firmware compatibility are not fully validated.
+
+Ensimmäisen version toiminnallisuus on valmis. Projekti siirtyy ylläpitotilaan: virheraportit, yhteensopivuushavainnot ja kehitysehdotukset ovat tervetulleita GitHub Issues -palveluun. Uusia ominaisuuksia ei ole suunnitteilla. Integraatio on kokeellinen ja vain lukeva; ESP8266:n ja vanhempien firmwareversioiden yhteensopivuutta ei ole kattavasti vahvistettu.
+
+## Optional ESPHome features / Valinnaiset ESPHome-ominaisuudet
+
+A local web interface can be added to the device's own YAML using ESPHome's standard [web_server component](https://esphome.io/components/web_server/). No Ouman component changes are needed. For example, on an ESP32:
+
+```yaml
+web_server:
+  port: 80
+  auth:
+    username: !secret web_username
+    password: !secret web_password
+```
+
+Define the two secrets in your own secrets.yaml. Keep the web server on a trusted local network; authentication does not encrypt HTTP traffic. Do not expose it directly to the Internet. The web server is optional and not enabled by the supplied measurement snippets. It adds flash and RAM overhead, particularly on ESP8266; start without it on resource-constrained devices. The combined configuration has not been validated as part of this release. Other standard ESPHome integrations, such as MQTT, can likewise be configured independently. The Ouman protocol remains read-only.
+
+Paikallisen selainliittymän voi lisätä laitteen omaan YAML-tiedostoon yllä olevalla ESPHomen web_server-esimerkillä ilman Ouman-komponentin muutoksia. Määrittele tunnukset secrets.yaml-tiedostossa. Käytä vain luotetussa lähiverkossa: tunnistautuminen ei salaa HTTP-liikennettä. Älä avaa palvelua suoraan internetiin. Web-palvelin kuluttaa muistia ja ohjelmatilaa etenkin ESP8266-laitteissa; aloita ilman sitä. Yhdistelmää ei ole validoitu tämän julkaisun osana. Myös esimerkiksi MQTT voidaan määrittää erikseen. Ouman-protokolla pysyy vain lukevana.
+
 ## Configuration examples / YAML-esimerkit
 
 - [Suomenkielinen mittausmääritys](examples/measurements-fi.yaml) — kaikki valinnaiset mittaukset.
